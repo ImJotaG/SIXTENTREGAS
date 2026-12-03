@@ -1,5 +1,12 @@
 package com.igomez.sixtentregas.ui
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import android.provider.Settings
+import android.content.pm.PackageManager
+import android.content.Intent
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -242,6 +249,9 @@ fun OficinaScreen(vm: AppViewModel) {
 @Composable
 fun ListaScreen(vm: AppViewModel) {
     var menu by remember { mutableStateOf(false) }
+    var salir by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    BackHandler { }   // modo app: atrás no saca de la app
     var elegido by remember { mutableStateOf<Contrato?>(null) }
     val lista = vm.contratosFiltrados()
 
@@ -263,6 +273,8 @@ fun ListaScreen(vm: AppViewModel) {
                     DropdownMenuItem(text = { Text("Buscar por número de contrato") }, onClick = { menu = false; vm.abrirManual() })
                     if (vm.auxActual != null) DropdownMenuItem(text = { Text("Cambiar de auxiliar") }, onClick = { menu = false; vm.cambiarAux() })
                     DropdownMenuItem(text = { Text("Configurar (con clave)") }, onClick = { menu = false; vm.abrirConfiguracion() })
+                    if (!esInicio(ctx)) DropdownMenuItem(text = { Text("Usar como pantalla de inicio") }, onClick = { menu = false; abrirAjusteInicio(ctx) })
+                    else DropdownMenuItem(text = { Text("Salir del modo app (con clave)") }, onClick = { menu = false; salir = true })
                     DropdownMenuItem(text = { Text("Créditos") }, onClick = { menu = false; vm.openCredits() })
                 }
             }
@@ -335,6 +347,8 @@ fun ListaScreen(vm: AppViewModel) {
         }
         PoweredBy(vm::openCredits)
     }
+
+    if (salir) SalirDialog(vm, onCerrar = { salir = false })
 
     // ¿Quién sos?
     vm.pedirAuxPara?.let { c -> QuienSosDialog(vm.auxiliares, c, onElegir = vm::elegirAux, onCancelar = vm::cancelarAux) }
@@ -562,5 +576,64 @@ fun QuienSosDialog(auxiliares: List<Auxiliar>, c: Contrato, onElegir: (Auxiliar,
         dismissButton = {
             TextButton(onClick = { if (elegido != null) elegido = null else onCancelar() }) { Text(if (elegido != null) "Volver" else "Cancelar") }
         }
+    )
+}
+
+
+// ======================= MODO APP (pantalla de inicio) =======================
+
+/** ¿Sixt Entregas es la pantalla de inicio del celular? */
+fun esInicio(ctx: Context): Boolean {
+    val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+    return ctx.packageManager.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == ctx.packageName
+}
+
+/** Abre el ajuste de Android para elegir la pantalla de inicio */
+fun abrirAjusteInicio(ctx: Context) {
+    val intentos = listOf(Intent(Settings.ACTION_HOME_SETTINGS), Intent(Settings.ACTION_SETTINGS))
+    for (i in intentos) {
+        if (runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
+    }
+}
+
+/** Salir del modo app: pide la clave de configuración y abre el ajuste de pantalla de inicio para elegir otra */
+@Composable
+fun SalirDialog(vm: AppViewModel, onCerrar: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pin by remember { mutableStateOf("") }
+    var mal by remember { mutableStateOf(false) }
+    var probando by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        containerColor = Color.White,
+        title = { Text("Salir del modo app", fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                Text(
+                    "Con la clave de configuración se abre el ajuste de Android para elegir otra pantalla de inicio.",
+                    fontSize = 14.sp, color = Gris
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = pin, onValueChange = { pin = it.take(20); mal = false }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), isError = mal,
+                    label = { Text(if (mal) "Clave incorrecta" else "Clave") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(enabled = pin.isNotEmpty() && !probando, onClick = {
+                probando = true
+                scope.launch {
+                    val ok = vm.claveSalida(pin)
+                    probando = false
+                    if (ok) { onCerrar(); abrirAjusteInicio(ctx) } else { mal = true; pin = "" }
+                }
+            }) { Text("Salir") }
+        },
+        dismissButton = { TextButton(onClick = onCerrar) { Text("Cancelar") } }
     )
 }

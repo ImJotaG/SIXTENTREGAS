@@ -1,5 +1,9 @@
 # Historial de versiones
 
+## 1.2.0 (build 5) - 2026-12-03
+- Modo app: Sixt Entregas puede ser la pantalla de inicio del celular (al prenderlo aparece la app, el botón de inicio vuelve a la app).
+- Menú: "Usar como pantalla de inicio" y "Salir del modo app (con clave)", que pide la clave de configuración (anda sin señal).
+
 ## 1.1.1 (build 4) - 2026-12-03
 - La lista muestra solo los contratos que todavía no tienen carpeta en Drive. "Ver también los que ya tienen fotos" abajo; buscando una matrícula aparecen todos.
 

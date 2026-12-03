@@ -30,6 +30,12 @@ Si alguna no se puede subir después de muchos intentos, la lista muestra "X fot
 
 Para cambiar carpeta u oficina: menú > **Configurar (con clave)**.
 
+### Modo app (que no se pueda salir)
+
+Menú > **Usar como pantalla de inicio** > elegir **Sixt Entregas** (y "Siempre" si lo pregunta).
+Desde ahí, al prender el celular o tocar el botón de inicio aparece la app.
+Para salir: menú > **Salir del modo app (con clave)** > poner la clave de configuración > elegir otra pantalla de inicio.
+
 ## Servidor (SIXTAPPS/FOTOS)
 
 La app nunca entra a CarFlow: le pide los contratos a `SIXTAPPS/FOTOS/api.php`, que lee CarFlow con un usuario

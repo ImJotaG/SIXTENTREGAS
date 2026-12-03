@@ -190,6 +190,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun probarPin(pin: String) = load {
         if (!server.pin(pin)) throw UserError("Clave incorrecta")
+        prefs.pinHash = hashPin("config", pin)
         configDesbloqueada = true
         openPicker()
     }
@@ -345,6 +346,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         pedirAuxPara = null
         if (c != null) irACamara(c)
         return true
+    }
+
+    /** Clave para salir del modo app: con la guardada (anda sin señal) o preguntando al servidor */
+    suspend fun claveSalida(pin: String): Boolean {
+        prefs.pinHash?.let { if (hashPin("config", pin) == it) return true }
+        return runCatching { server.pin(pin) }.getOrDefault(false).also { if (it) prefs.pinHash = hashPin("config", pin) }
     }
 
     /** Otro auxiliar va a usar el celular */

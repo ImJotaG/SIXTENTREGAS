@@ -43,6 +43,10 @@ class Prefs(context: Context) {
     var auxDesde: Long
         get() = sp.getLong("auxDesde", 0L); set(v) = sp.edit().putLong("auxDesde", v).apply()
 
+    // hash de la clave de configuración (para salir del modo app sin señal)
+    var pinHash: String?
+        get() = str("pinHash"); set(v) = put("pinHash", v)
+
     val configurado: Boolean get() = folderId != null && driveId != null && oficina != null
 
     /** Id de la carpeta de Drive de cada contrato (para no buscarla en cada foto) */
