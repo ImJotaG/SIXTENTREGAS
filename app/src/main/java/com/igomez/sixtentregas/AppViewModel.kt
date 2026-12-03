@@ -1,0 +1,351 @@
+package com.igomez.sixtentregas
+
+import android.app.Activity
+import android.app.Application
+import android.app.PendingIntent
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.Observer
+import androidx.lifecycle.viewModelScope
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.IOException
+
+sealed interface Screen {
+    data object Login : Screen
+    data object Pin : Screen                 // clave para configurar el celular
+    data object PickFolder : Screen          // carpeta de Drive (unidad compartida)
+    data object PickOficina : Screen         // oficina fija del celular
+    data object Lista : Screen               // contratos que salieron hoy
+    data object Manual : Screen              // número de contrato a mano (si no aparece en la lista)
+    data class Camara(val c: Contrato) : Screen
+    data object Credits : Screen
+}
+
+class UserError(message: String) : Exception(message)
+
+/** Estado de las subidas de un contrato */
+data class Avance(val pendientes: Int, val subidas: Int)
+
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val ctx get() = getApplication<Application>()
+    val prefs = Prefs(app)
+    private val drive = DriveApi { force -> token(force) }
+    private val server = ServerApi { force -> token(force) }
+
+    // ---------- estado general ----------
+    var screen by mutableStateOf<Screen>(Screen.Login); private set
+    private var creditsBack: Screen = Screen.Login
+    var busy by mutableStateOf(false); private set
+    var message by mutableStateOf<String?>(null)
+
+    // ---------- permiso de Drive ----------
+    var consentIntent by mutableStateOf<PendingIntent?>(null); private set
+    private var consentWaiter: CompletableDeferred<String?>? = null
+    private val consentLock = Mutex()
+
+    // ---------- configuración ----------
+    private var configDesbloqueada = false
+    var drives by mutableStateOf<List<DriveItem>>(emptyList()); private set
+    var pickerStack by mutableStateOf<List<DriveItem>>(emptyList()); private set
+    var pickerChildren by mutableStateOf<List<DriveItem>>(emptyList()); private set
+    var oficinas by mutableStateOf<List<Oficina>>(emptyList()); private set
+
+    // ---------- lista ----------
+    var contratos by mutableStateOf<List<Contrato>>(emptyList()); private set
+    var cargandoLista by mutableStateOf(false); private set
+    var errorLista by mutableStateOf<String?>(null); private set
+    var actualizadoA by mutableStateOf<String?>(null); private set
+    var filtro by mutableStateOf("")
+    private var autoRefresh: Job? = null
+
+    // ---------- fotos ----------
+    val avance = mutableStateMapOf<String, Avance>()          // por contrato
+    var pendientesTotal by mutableStateOf(0); private set
+    var fallidas by mutableStateOf(0); private set
+    var fotosSesion by mutableStateOf(0); private set          // fotos sacadas en la cámara abierta
+    private val observer = Observer<List<WorkInfo>> { infos -> calcularAvance(infos) }
+    private val infos = WorkManager.getInstance(app).getWorkInfosByTagLiveData(Subidas.TAG)
+
+    init {
+        infos.observeForever(observer)
+        if (prefs.email != null) despuesDelLogin()
+    }
+
+    // =============== SESIÓN ===============
+
+    fun signIn(activity: Activity) = viewModelScope.launch {
+        busy = true
+        try {
+            val user = AuthManager.signIn(activity)
+            prefs.email = user.email
+            prefs.name = user.name
+            Tokens.set(null)
+            token(false)   // pide el permiso de Drive en el primer ingreso
+            despuesDelLogin()
+        } catch (_: GetCredentialCancellationException) {
+        } catch (_: NoCredentialException) {
+            message = "No hay cuentas de Google en este teléfono"
+        } catch (e: Exception) {
+            prefs.email = null
+            message = errorText(e)
+        } finally {
+            busy = false
+        }
+    }
+
+    fun signOut() = viewModelScope.launch {
+        AuthManager.signOut(ctx)
+        Tokens.get(ctx)?.let { AuthManager.clearToken(ctx, it) }
+        Tokens.set(null)
+        prefs.email = null
+        prefs.name = null
+        configDesbloqueada = false
+        screen = Screen.Login
+    }
+
+    private fun despuesDelLogin() {
+        if (prefs.configurado) abrirLista() else screen = Screen.Pin
+    }
+
+    /** Token de Drive: si Google pide permiso, muestra la pantalla de Google y espera */
+    private suspend fun token(force: Boolean): String {
+        Tokens.get(ctx, force)?.let { return it }
+        return consentLock.withLock {
+            Tokens.get(ctx)?.let { return@withLock it }
+            val email = prefs.email ?: throw UserError("Sesión cerrada")
+            val result = AuthManager.authorize(ctx, email)
+            val t = if (result.hasResolution()) {
+                val waiter = CompletableDeferred<String?>()
+                consentWaiter = waiter
+                withContext(Dispatchers.Main) { consentIntent = result.pendingIntent }
+                waiter.await()
+            } else result.accessToken
+            val tok = t ?: throw UserError("No se otorgó permiso a Google Drive")
+            Tokens.set(tok)
+            tok
+        }
+    }
+
+    fun onConsentResult(resultCode: Int, data: Intent?) {
+        consentIntent = null
+        val t = if (resultCode == Activity.RESULT_OK) AuthManager.tokenFromIntent(ctx, data) else null
+        consentWaiter?.complete(t)
+        consentWaiter = null
+    }
+
+    // =============== CONFIGURACIÓN (con clave) ===============
+
+    fun abrirConfiguracion() {
+        detenerAuto()
+        if (configDesbloqueada) openPicker() else screen = Screen.Pin
+    }
+
+    fun probarPin(pin: String) = load {
+        if (!server.pin(pin)) throw UserError("Clave incorrecta")
+        configDesbloqueada = true
+        openPicker()
+    }
+
+    fun cancelarConfiguracion() {
+        if (prefs.configurado) abrirLista()
+    }
+
+    fun openPicker() {
+        pickerStack = emptyList()
+        pickerChildren = emptyList()
+        screen = Screen.PickFolder
+        load { drives = drive.listSharedDrives() }
+    }
+
+    fun pickerOpen(item: DriveItem) {
+        val stack = pickerStack + item
+        load {
+            pickerChildren = drive.listFolders(stack.first().id, item.id)
+            pickerStack = stack
+        }
+    }
+
+    fun pickerBack() {
+        when {
+            busy -> Unit
+            pickerStack.isEmpty() -> cancelarConfiguracion()
+            pickerStack.size == 1 -> { pickerStack = emptyList(); pickerChildren = emptyList() }
+            else -> {
+                val stack = pickerStack.dropLast(1)
+                load {
+                    pickerChildren = drive.listFolders(stack.first().id, stack.last().id)
+                    pickerStack = stack
+                }
+            }
+        }
+    }
+
+    fun pickerConfirm() {
+        val s = pickerStack
+        if (s.isEmpty()) return
+        prefs.driveId = s.first().id
+        prefs.folderId = s.last().id
+        prefs.folderPath = s.joinToString(" / ") { it.name }
+        screen = Screen.PickOficina
+        load { oficinas = server.oficinas() }
+    }
+
+    fun elegirOficina(o: Oficina) {
+        prefs.oficina = o.sigla
+        prefs.oficinaNombre = o.nombre
+        configDesbloqueada = false
+        contratos = emptyList()
+        abrirLista()
+    }
+
+    // =============== LISTA DE CONTRATOS ===============
+
+    fun abrirLista() {
+        screen = Screen.Lista
+        filtro = ""
+        refrescar()
+        fallidas = Subidas.cantidadFallidas(ctx)
+        detenerAuto()
+        autoRefresh = viewModelScope.launch {
+            while (isActive) {
+                delay(60_000)
+                if (screen == Screen.Lista) refrescar(silencioso = true)
+            }
+        }
+    }
+
+    private fun detenerAuto() { autoRefresh?.cancel(); autoRefresh = null }
+
+    fun refrescar(silencioso: Boolean = false) {
+        val ofi = prefs.oficina ?: return
+        if (cargandoLista) return
+        viewModelScope.launch {
+            cargandoLista = true
+            try {
+                contratos = server.contratosHoy(ofi)
+                errorLista = null
+                actualizadoA = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
+            } catch (e: Exception) {
+                if (!silencioso || contratos.isEmpty()) errorLista = errorText(e)
+            } finally {
+                cargandoLista = false
+            }
+        }
+    }
+
+    fun contratosFiltrados(): List<Contrato> {
+        val q = filtro.uppercase().filter { it.isLetterOrDigit() }
+        return if (q.isEmpty()) contratos else contratos.filter { it.mat.contains(q) || it.contrato.contains(q) }
+    }
+
+    fun abrirManual() { detenerAuto(); screen = Screen.Manual }
+
+    fun contratoManual(numero: String) {
+        if (!Regex("\\d{5}").matches(numero)) { message = "El contrato tiene 5 números"; return }
+        val c = contratos.firstOrNull { it.contrato == numero } ?: Contrato(numero, "", "", "", "")
+        abrirCamara(c)
+    }
+
+    // =============== CÁMARA Y SUBIDA ===============
+
+    fun abrirCamara(c: Contrato) {
+        detenerAuto()
+        fotosSesion = 0
+        screen = Screen.Camara(c)
+    }
+
+    /** Foto sacada: se achica y entra a la cola de subida */
+    fun nuevaFoto(c: Contrato, foto: Uri) {
+        fotosSesion += 1
+        val n = fotosSesion
+        viewModelScope.launch {
+            try {
+                Subidas.agregar(ctx, foto, c.contrato, n)
+            } catch (e: Exception) {
+                fotosSesion -= 1
+                message = "No se pudo guardar la foto. Sacala de nuevo."
+            }
+        }
+    }
+
+    fun terminarFotos(c: Contrato) {
+        val n = fotosSesion
+        if (n > 0) {
+            message = "$n foto${if (n == 1) "" else "s"} del contrato ${c.contrato}: se siguen subiendo solas"
+            viewModelScope.launch { server.anotarFotos(c, n, prefs.oficina ?: "") }
+        }
+        abrirLista()
+    }
+
+    fun reintentarFallidas() {
+        val n = Subidas.reintentarFallidas(ctx)
+        fallidas = 0
+        if (n > 0) message = "$n foto${if (n == 1) "" else "s"} otra vez en la cola"
+    }
+
+    private fun calcularAvance(lista: List<WorkInfo>) {
+        val porContrato = HashMap<String, Avance>()
+        var pend = 0
+        for (w in lista) {
+            val c = w.tags.firstOrNull { it.startsWith("c_") }?.removePrefix("c_") ?: continue
+            val a = porContrato[c] ?: Avance(0, 0)
+            porContrato[c] = when {
+                w.state == WorkInfo.State.SUCCEEDED -> a.copy(subidas = a.subidas + 1)
+                w.state.isFinished -> a
+                else -> { pend++; a.copy(pendientes = a.pendientes + 1) }
+            }
+        }
+        avance.clear(); avance.putAll(porContrato)
+        pendientesTotal = pend
+        fallidas = Subidas.cantidadFallidas(ctx)
+    }
+
+    // =============== NAVEGACIÓN ===============
+
+    fun openCredits() { creditsBack = screen; detenerAuto(); screen = Screen.Credits }
+    fun closeCredits() { if (creditsBack == Screen.Lista) abrirLista() else screen = creditsBack }
+
+    // =============== ÚTILES ===============
+
+    private fun load(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            busy = true
+            try { block() } catch (e: Exception) { message = errorText(e) } finally { busy = false }
+        }
+    }
+
+    private fun errorText(e: Throwable): String = when (e) {
+        is UserError -> e.message ?: "Error"
+        is ServerError -> e.message ?: "Error del servidor"
+        is IOException -> "Sin conexión. Revisá internet y volvé a intentar."
+        is DriveException -> when (e.code) {
+            403 -> "Drive: sin permiso (${e.message})"
+            404 -> "La carpeta no existe o no hay acceso."
+            else -> "Drive: ${e.message}"
+        }
+        else -> e.message ?: "Error inesperado"
+    }
+
+    override fun onCleared() {
+        infos.removeObserver(observer)
+        consentWaiter?.complete(null)
+    }
+}

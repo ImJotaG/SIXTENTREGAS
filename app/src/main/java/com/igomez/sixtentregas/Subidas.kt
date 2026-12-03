@@ -1,0 +1,123 @@
+package com.igomez.sixtentregas
+
+import android.content.Context
+import android.net.Uri
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+/**
+ * Cola de fotos: cada foto se achica, se guarda en el teléfono y se sube sola, una por una, en segundo plano.
+ * Si no hay señal o se cierra la app, queda esperando y sigue cuando puede (WorkManager).
+ */
+object Subidas {
+    const val COLA = "subidas"
+    const val TAG = "foto"
+    fun tagContrato(c: String) = "c_$c"
+
+    private fun dir(ctx: Context) = File(ctx.filesDir, "cola").apply { mkdirs() }
+    fun dirFallidas(ctx: Context) = File(ctx.filesDir, "fallidas").apply { mkdirs() }
+
+    /** Achica la foto de la cámara, la deja en la cola y la manda a subir. Devuelve el nombre que va a tener en Drive. */
+    suspend fun agregar(ctx: Context, foto: Uri, contrato: String, numero: Int): String = withContext(Dispatchers.IO) {
+        val bytes = ImageUtil.compress(ctx, foto)
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val nombre = "${contrato}_${stamp}_%02d.jpg".format(numero)
+        val f = File(dir(ctx), nombre)
+        f.writeBytes(bytes)
+        foto.path?.let { File(it).delete() }   // la original de la cámara ya no hace falta
+        encolar(ctx, f, contrato)
+        nombre
+    }
+
+    private fun encolar(ctx: Context, f: File, contrato: String) {
+        val req = OneTimeWorkRequestBuilder<SubirFotoWorker>()
+            .setInputData(workDataOf("archivo" to f.absolutePath, "contrato" to contrato))
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 20, TimeUnit.SECONDS)
+            .addTag(TAG).addTag(tagContrato(contrato))
+            .build()
+        // todas en una sola fila: se suben de a una, en orden
+        WorkManager.getInstance(ctx).enqueueUniqueWork(COLA, ExistingWorkPolicy.APPEND_OR_REPLACE, req)
+    }
+
+    /** Vuelve a poner en la cola las fotos que no se pudieron subir */
+    fun reintentarFallidas(ctx: Context): Int {
+        val fs = dirFallidas(ctx).listFiles()?.filter { it.name.endsWith(".jpg") } ?: return 0
+        fs.forEach { f ->
+            val destino = File(dir(ctx), f.name)
+            if (f.renameTo(destino)) encolar(ctx, destino, f.name.substringBefore("_"))
+        }
+        return fs.size
+    }
+
+    fun cantidadFallidas(ctx: Context): Int = dirFallidas(ctx).listFiles()?.count { it.name.endsWith(".jpg") } ?: 0
+
+    /** Una carpeta por contrato: se busca o crea de a una (dos fotos a la vez no crean dos carpetas) */
+    private val carpetaLock = Mutex()
+    suspend fun carpeta(ctx: Context, drive: DriveApi, contrato: String, forzar: Boolean = false): String = carpetaLock.withLock {
+        val p = Prefs(ctx)
+        if (!forzar) p.carpetaContrato(contrato)?.let { return it }
+        val driveId = p.driveId ?: throw IOException("Falta configurar la carpeta de Drive")
+        val raiz = p.folderId ?: throw IOException("Falta configurar la carpeta de Drive")
+        val id = drive.findOrCreate(driveId, raiz, contrato).id
+        p.guardarCarpetaContrato(contrato, id)
+        id
+    }
+}
+
+class SubirFotoWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+
+    override suspend fun doWork(): Result {
+        val f = File(inputData.getString("archivo") ?: return Result.success())
+        val contrato = inputData.getString("contrato") ?: return Result.success()
+        if (!f.exists()) return Result.success()   // ya se subió o se borró
+
+        val drive = DriveApi { force -> Tokens.get(applicationContext, force) ?: throw SinPermiso() }
+        return try {
+            var carpeta = Subidas.carpeta(applicationContext, drive, contrato)
+            try {
+                drive.uploadJpeg(carpeta, f.name, f.readBytes())
+            } catch (e: DriveException) {
+                if (e.code != 404) throw e
+                // la carpeta guardada ya no existe (la borraron): se busca o crea de nuevo
+                carpeta = Subidas.carpeta(applicationContext, drive, contrato, forzar = true)
+                drive.uploadJpeg(carpeta, f.name, f.readBytes())
+            }
+            f.delete()
+            Result.success()
+        } catch (e: SinPermiso) {
+            Result.retry()
+        } catch (e: IOException) {
+            seguirOApartar(f)
+        } catch (e: DriveException) {
+            // 429 / 5xx: Drive está ocupado; 401: token vencido (se renueva solo); el resto: se reintenta unas veces
+            seguirOApartar(f)
+        } catch (e: Exception) {
+            seguirOApartar(f)
+        }
+    }
+
+    /** Reintenta; después de muchos intentos aparta la foto (para no trabar la fila) y la app ofrece reintentarla */
+    private fun seguirOApartar(f: File): Result {
+        if (runAttemptCount < 12) return Result.retry()
+        f.renameTo(File(Subidas.dirFallidas(applicationContext), f.name))
+        return Result.success()
+    }
+}

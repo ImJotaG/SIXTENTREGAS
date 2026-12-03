@@ -1,0 +1,79 @@
+package com.igomez.sixtentregas
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+data class Oficina(val sigla: String, val nombre: String)
+data class Contrato(val contrato: String, val mat: String, val modelo: String, val cliente: String, val hora: String)
+
+class ServerError(message: String) : Exception(message)
+
+/** Servidor de SIXTAPPS: lee los contratos de CarFlow (la app nunca entra a CarFlow). */
+class ServerApi(private val token: suspend (force: Boolean) -> String) {
+
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(90, TimeUnit.SECONDS)
+        .build()
+
+    suspend fun oficinas(): List<Oficina> {
+        val j = get("inicio")
+        val arr = j.optJSONArray("oficinas") ?: return emptyList()
+        return (0 until arr.length()).map { arr.getJSONObject(it).let { o -> Oficina(o.getString("sigla"), o.getString("nombre")) } }
+    }
+
+    suspend fun contratosHoy(ofi: String): List<Contrato> {
+        val j = get("contratos", "ofi" to ofi)
+        val arr = j.optJSONArray("filas") ?: return emptyList()
+        return (0 until arr.length()).map { i ->
+            arr.getJSONObject(i).let {
+                Contrato(it.getString("contrato"), it.optString("mat"), it.optString("modelo"), it.optString("cliente"), it.optString("hora"))
+            }
+        }
+    }
+
+    suspend fun pin(pin: String): Boolean = post("pin", "pin" to pin).optBoolean("ok")
+
+    suspend fun anotarFotos(c: Contrato, cantidad: Int, ofi: String) {
+        runCatching { post("fotos", "contrato" to c.contrato, "mat" to c.mat, "cantidad" to cantidad.toString(), "ofi" to ofi) }
+    }
+
+    // ---------- internos ----------
+
+    private suspend fun get(a: String, vararg q: Pair<String, String>): JSONObject {
+        val url = BuildConfig.SERVER_URL.toHttpUrl().newBuilder().addQueryParameter("a", a)
+            .apply { q.forEach { addQueryParameter(it.first, it.second) } }.build()
+        return call { t -> Request.Builder().url(url).auth(t).build() }
+    }
+
+    private suspend fun post(a: String, vararg f: Pair<String, String>): JSONObject {
+        val body = FormBody.Builder().add("a", a).apply { f.forEach { add(it.first, it.second) } }.build()
+        return call { t -> Request.Builder().url(BuildConfig.SERVER_URL).post(body).auth(t).build() }
+    }
+
+    private fun Request.Builder.auth(t: String) = header("Authorization", "Bearer $t").header("X-Token", t)
+
+    /** Si el servidor dice que el token venció (401), se pide uno nuevo y se reintenta una vez. */
+    private suspend fun call(build: (String) -> Request): JSONObject = withContext(Dispatchers.IO) {
+        var resp = http.newCall(build(token(false))).execute()
+        if (resp.code == 401) {
+            resp.close()
+            resp = http.newCall(build(token(true))).execute()
+        }
+        resp.use { r ->
+            val text = r.body?.string().orEmpty()
+            val j = runCatching { JSONObject(text) }.getOrNull()
+                ?: throw IOException("El servidor no respondió bien (HTTP ${r.code})")
+            if (!r.isSuccessful && j.optString("error").isNotEmpty()) throw ServerError(j.getString("error"))
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            j
+        }
+    }
+}

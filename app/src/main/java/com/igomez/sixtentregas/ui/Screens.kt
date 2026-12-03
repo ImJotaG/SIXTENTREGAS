@@ -1,0 +1,454 @@
+package com.igomez.sixtentregas.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.igomez.sixtentregas.AppViewModel
+import com.igomez.sixtentregas.BuildConfig
+import com.igomez.sixtentregas.Avance
+import com.igomez.sixtentregas.Contrato
+import com.igomez.sixtentregas.R
+import java.util.Calendar
+
+// ======================= LOGIN =======================
+
+@Composable
+fun LoginScreen(busy: Boolean, onLogin: () -> Unit, onCredits: () -> Unit) {
+    val appear = remember { MutableTransitionState(false).apply { targetState = true } }
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Spacer(Modifier.weight(1f))
+        AnimatedVisibility(appear, enter = scaleIn(spring(Spring.DampingRatioMediumBouncy)) + fadeIn()) {
+            AppLogo(96.dp)
+        }
+        Spacer(Modifier.height(24.dp))
+        AnimatedVisibility(appear, enter = fadeIn(tween(500, 200)) + slideInVertically(tween(500, 200)) { it / 2 }) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(R.string.app_name), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Tinta)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Fotos de los autos que se entregan, directo a la carpeta del contrato.",
+                    fontSize = 15.sp, color = Gris, textAlign = TextAlign.Center
+                )
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Button(
+            onClick = onLogin, enabled = !busy,
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
+            else Text("Ingresar con Google", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(8.dp))
+        PoweredBy(onCredits)
+    }
+}
+
+// ======================= SELECTOR DE CARPETA =======================
+
+@Composable
+fun PickerScreen(vm: AppViewModel) {
+    val stack = vm.pickerStack
+    BackHandler { vm.pickerBack() }
+
+    Column(Modifier.fillMaxSize()) {
+        TopBar(
+            title = "Carpeta de las fotos",
+            subtitle = if (stack.isEmpty()) "Paso 1 de 2: unidad compartida" else stack.joinToString(" / ") { it.name },
+            onBack = if (stack.isNotEmpty() || vm.prefs.configurado) vm::pickerBack else null
+        )
+        if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Naranja, trackColor = NaranjaSuave)
+        else HorizontalDivider(color = Linea)
+
+        LazyColumn(Modifier.weight(1f)) {
+            if (stack.isEmpty()) {
+                if (!vm.busy && vm.drives.isEmpty()) item {
+                    EmptyText("No se encontraron unidades compartidas para esta cuenta.")
+                }
+                items(vm.drives, key = { it.id }) { d -> FolderRow(d.name, R.drawable.ic_drive) { vm.pickerOpen(d) } }
+            } else {
+                if (!vm.busy && vm.pickerChildren.isEmpty()) item { EmptyText("Sin subcarpetas.") }
+                items(vm.pickerChildren, key = { it.id }) { f -> FolderRow(f.name) { vm.pickerOpen(f) } }
+            }
+        }
+
+        if (stack.isNotEmpty()) {
+            HorizontalDivider(color = Linea)
+            Button(
+                onClick = vm::pickerConfirm, enabled = !vm.busy,
+                modifier = Modifier.fillMaxWidth().padding(16.dp).height(54.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) { Text("Usar \"${stack.last().name}\" y elegir oficina", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+        }
+    }
+}
+
+@Composable
+private fun EmptyText(text: String) {
+    Text(text, color = Gris, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center)
+}
+
+// ======================= CLAVE DE CONFIGURACIÓN =======================
+
+@Composable
+fun PinScreen(vm: AppViewModel) {
+    var pin by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    BackHandler { vm.cancelarConfiguracion() }
+
+    Column(Modifier.fillMaxSize()) {
+        TopBar(
+            "Configurar este celular",
+            subtitle = vm.prefs.email,
+            onBack = if (vm.prefs.configurado) vm::cancelarConfiguracion else null,
+            actions = {
+                if (!vm.prefs.configurado) TextButton(onClick = { vm.signOut() }) { Text("Salir", color = Rojo) }
+            }
+        )
+        if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Naranja, trackColor = NaranjaSuave)
+        else HorizontalDivider(color = Linea)
+        Column(
+            Modifier.fillMaxWidth().padding(24.dp).weight(1f),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(Modifier.height(24.dp))
+            Text("Clave de configuración", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Tinta)
+            Text(
+                "La pone quien configura el celular (carpeta y oficina). Los auxiliares no la necesitan.",
+                fontSize = 13.sp, color = Gris, textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(24.dp))
+            OutlinedTextField(
+                value = pin, onValueChange = { pin = it.take(20) }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (pin.isNotEmpty()) vm.probarPin(pin) }),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                shape = RoundedCornerShape(14.dp)
+            )
+        }
+        Button(
+            onClick = { vm.probarPin(pin) }, enabled = pin.isNotEmpty() && !vm.busy,
+            modifier = Modifier.fillMaxWidth().padding(16.dp).height(56.dp), shape = RoundedCornerShape(16.dp)
+        ) { Text("Entrar a la configuración", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+        PoweredBy(vm::openCredits)
+    }
+}
+
+// ======================= OFICINA DEL CELULAR =======================
+
+@Composable
+fun OficinaScreen(vm: AppViewModel) {
+    BackHandler { vm.openPicker() }
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Oficina de este celular", subtitle = "Paso 2 de 2", onBack = vm::openPicker)
+        if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Naranja, trackColor = NaranjaSuave)
+        else HorizontalDivider(color = Linea)
+        LazyColumn(Modifier.weight(1f)) {
+            if (!vm.busy && vm.oficinas.isEmpty()) item { EmptyText("No se pudieron traer las oficinas. Revisá internet.") }
+            items(vm.oficinas, key = { it.sigla }) { o ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { vm.elegirOficina(o) }.padding(horizontal = 20.dp, vertical = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text(o.sigla, fontSize = 15.sp, fontWeight = FontWeight.Black, color = Naranja, modifier = Modifier.width(48.dp))
+                    Text(o.nombre, fontSize = 17.sp, color = Tinta, modifier = Modifier.weight(1f))
+                    if (o.sigla == vm.prefs.oficina) Text("Actual", fontSize = 12.sp, color = Gris)
+                }
+                HorizontalDivider(color = Linea)
+            }
+        }
+    }
+}
+
+// ======================= LISTA DE CONTRATOS DE HOY =======================
+
+@Composable
+fun ListaScreen(vm: AppViewModel) {
+    var menu by remember { mutableStateOf(false) }
+    var elegido by remember { mutableStateOf<Contrato?>(null) }
+    val lista = vm.contratosFiltrados()
+
+    Column(Modifier.fillMaxSize()) {
+        // encabezado
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Entregas de hoy", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Tinta)
+                Text(
+                    (vm.prefs.oficinaNombre ?: "") + (vm.actualizadoA?.let { "  ·  actualizado $it" } ?: ""),
+                    fontSize = 13.sp, color = Gris
+                )
+            }
+            IconButton(onClick = { vm.refrescar() }, enabled = !vm.cargandoLista) { Icon(Icons.Default.Refresh, "Actualizar", tint = Tinta) }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Menú", tint = Tinta) }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Color.White) {
+                    DropdownMenuItem(text = { Text("Buscar por número de contrato") }, onClick = { menu = false; vm.abrirManual() })
+                    DropdownMenuItem(text = { Text("Configurar (con clave)") }, onClick = { menu = false; vm.abrirConfiguracion() })
+                    DropdownMenuItem(text = { Text("Créditos") }, onClick = { menu = false; vm.openCredits() })
+                }
+            }
+        }
+
+        // buscador por matrícula
+        OutlinedTextField(
+            value = vm.filtro, onValueChange = { vm.filtro = it.take(10) }, singleLine = true,
+            placeholder = { Text("Buscar matrícula") },
+            leadingIcon = { Icon(Icons.Default.Search, null, tint = Gris) },
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Search),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            shape = RoundedCornerShape(14.dp)
+        )
+
+        // fotos que todavía se están subiendo / que fallaron
+        if (vm.pendientesTotal > 0 || vm.fallidas > 0) Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(12.dp))
+                .background(if (vm.fallidas > 0) Color(0xFFFDECEC) else NaranjaSuave).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                if (vm.fallidas > 0) "${vm.fallidas} foto(s) no se pudieron subir" else "Subiendo ${vm.pendientesTotal} foto(s)…",
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (vm.fallidas > 0) Rojo else Color(0xFF7A2E00),
+                modifier = Modifier.weight(1f)
+            )
+            if (vm.fallidas > 0) TextButton(onClick = vm::reintentarFallidas) { Text("Reintentar") }
+        }
+
+        if (vm.cargandoLista) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp), color = Naranja, trackColor = NaranjaSuave)
+
+        LazyColumn(Modifier.weight(1f).padding(top = 6.dp)) {
+            vm.errorLista?.let { e -> item { EmptyText(e) } }
+            if (!vm.cargandoLista && vm.errorLista == null && lista.isEmpty()) item {
+                EmptyText(if (vm.filtro.isNotBlank()) "Ninguna matrícula con \"${vm.filtro}\"." else "Todavía no salió ningún contrato hoy de esta oficina.")
+            }
+            items(lista, key = { it.contrato }) { c ->
+                FilaContrato(c, vm.avance[c.contrato]) { elegido = c }
+            }
+            item { Spacer(Modifier.height(12.dp)) }
+        }
+        PoweredBy(vm::openCredits)
+    }
+
+    // confirmación grande: ¿es este auto?
+    elegido?.let { c ->
+        AlertDialog(
+            onDismissRequest = { elegido = null },
+            containerColor = Color.White,
+            title = { Text("¿Es este auto?", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                    Matricula(c.mat, grande = true)
+                    Spacer(Modifier.height(12.dp))
+                    Text(c.modelo, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Tinta, textAlign = TextAlign.Center)
+                    Text("Contrato ${c.contrato}", fontSize = 15.sp, color = Gris)
+                    if (c.cliente.isNotBlank()) Text(c.cliente, fontSize = 13.sp, color = Gris, textAlign = TextAlign.Center, maxLines = 2)
+                }
+            },
+            confirmButton = {
+                Button(onClick = { elegido = null; vm.abrirCamara(c) }, shape = RoundedCornerShape(14.dp)) {
+                    Text("Sí, sacar fotos", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = { TextButton(onClick = { elegido = null }) { Text("No") } }
+        )
+    }
+}
+
+@Composable
+private fun FilaContrato(c: Contrato, avance: Avance?, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(18.dp)).border(1.5.dp, Linea, RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Matricula(c.mat)
+        Column(Modifier.weight(1f)) {
+            Text(c.modelo.ifBlank { "Contrato ${c.contrato}" }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Tinta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Contrato ${c.contrato}" + (if (c.hora.isNotBlank()) "  ·  ${c.hora}" else ""), fontSize = 13.sp, color = Gris)
+            if (avance != null && (avance.pendientes + avance.subidas) > 0) Text(
+                if (avance.pendientes > 0) "Subiendo ${avance.pendientes} foto(s)" else "${avance.subidas} foto(s) subidas",
+                fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (avance.pendientes > 0) Naranja else Verde
+            )
+        }
+    }
+}
+
+/** Matrícula estilo chapa Mercosur */
+@Composable
+fun Matricula(mat: String, grande: Boolean = false) {
+    Column(
+        Modifier.width(IntrinsicSize.Max).clip(RoundedCornerShape(8.dp)).border(2.dp, Tinta, RoundedCornerShape(8.dp)).background(Color.White),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.fillMaxWidth().height(if (grande) 8.dp else 5.dp).background(Color(0xFF0B3D91)))
+        Text(
+            mat.ifBlank { "S/M" },
+            fontSize = if (grande) 30.sp else 19.sp, fontWeight = FontWeight.Black, color = Tinta, letterSpacing = 1.5.sp,
+            modifier = Modifier.padding(horizontal = if (grande) 18.dp else 10.dp, vertical = if (grande) 6.dp else 3.dp)
+        )
+    }
+}
+
+// ======================= CONTRATO A MANO =======================
+
+@Composable
+fun ManualScreen(vm: AppViewModel) {
+    var text by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    BackHandler { vm.abrirLista() }
+
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Número de contrato", subtitle = "Si el auto no aparece en la lista", onBack = vm::abrirLista)
+        HorizontalDivider(color = Linea)
+        Column(Modifier.fillMaxWidth().padding(24.dp).weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.height(24.dp))
+            Text("Se crea la carpeta con este número", fontSize = 14.sp, color = Gris)
+            Spacer(Modifier.height(24.dp))
+            BasicTextField(
+                value = text,
+                onValueChange = { v -> text = v.filter(Char::isDigit).take(5) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (text.length == 5) vm.contratoManual(text) }),
+                modifier = Modifier.focusRequester(focus),
+                decorationBox = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        repeat(5) { i ->
+                            val c = text.getOrNull(i)
+                            val border by animateColorAsState(
+                                when {
+                                    i == text.length -> Naranja
+                                    c != null -> Tinta
+                                    else -> Linea
+                                }, label = "b$i"
+                            )
+                            Box(
+                                Modifier.size(54.dp, 66.dp).border(2.dp, border, RoundedCornerShape(14.dp)),
+                                contentAlignment = Alignment.Center
+                            ) { Text(c?.toString() ?: "", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Tinta) }
+                        }
+                    }
+                }
+            )
+        }
+        Button(
+            onClick = { vm.contratoManual(text) }, enabled = text.length == 5,
+            modifier = Modifier.fillMaxWidth().padding(16.dp).height(56.dp), shape = RoundedCornerShape(16.dp)
+        ) { Text("Sacar fotos", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+    }
+}
+
+
+// ======================= CREDITOS =======================
+
+@Composable
+fun CreditsScreen(onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    val appear = remember { MutableTransitionState(false).apply { targetState = true } }
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Créditos", onBack = onBack)
+        Column(
+            Modifier.fillMaxWidth().weight(1f).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            AppLogo(80.dp)
+            Spacer(Modifier.height(16.dp))
+            Text(stringResource(R.string.app_name), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Tinta)
+            Text("Versión ${BuildConfig.VERSION_NAME}  ·  build ${BuildConfig.VERSION_CODE}", fontSize = 14.sp, color = Gris)
+            Spacer(Modifier.height(40.dp))
+            Text("Con la tecnología de", fontSize = 13.sp, color = Gris)
+            Spacer(Modifier.height(6.dp))
+            AnimatedVisibility(appear, enter = fadeIn(tween(700, 150)) + scaleIn(tween(700, 150), initialScale = 0.85f)) {
+                Text("IGOMEZ", fontSize = 38.sp, fontWeight = FontWeight.Black, color = Tinta, letterSpacing = 8.sp)
+            }
+            Spacer(Modifier.height(4.dp))
+            Box(Modifier.size(40.dp, 3.dp).background(Naranja))
+            Spacer(Modifier.height(24.dp))
+            Text("Desarrollo y soporte", fontSize = 13.sp, color = Gris)
+            Text("contacto@imjotag.com", fontSize = 15.sp, color = Tinta, fontWeight = FontWeight.Medium)
+        }
+        Text(
+            "© ${Calendar.getInstance().get(Calendar.YEAR)} IGOMEZ. Todos los derechos reservados.",
+            fontSize = 12.sp, color = Gris, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(16.dp)
+        )
+    }
+}
