@@ -10,10 +10,15 @@ Con la tecnología de IGOMEZ.
 1. Abre la app (Google ya quedó logueado).
 2. Ve la lista "Entregas de hoy" de su oficina. Puede buscar por matrícula.
 3. Toca el auto y aparece "¿Es este auto?" con matrícula, modelo y contrato. Toca **Sí, sacar fotos**.
+   Si nadie eligió su nombre en los últimos 15 minutos, aparece **¿Quién sos?**: toca su nombre y pone su PIN.
 4. Saca todas las fotos. Arriba ve cuántas sacó y cuántas faltan subir. Toca **Terminar**.
 5. Si el auto no aparece (contrato de otro día), menú > **Buscar por número de contrato**.
 
-Las fotos quedan como `50600_20261203_105700_01.jpg` en la carpeta `50600` (si no existe se crea).
+Las fotos quedan como `50600_20261203_105700_JPEREZ_01.jpg` en la carpeta `50600` (si no existe se crea).
+Sin señal la app muestra la última lista de hoy; las fotos esperan en el celular y se suben solas cuando vuelve la señal.
+Cuando terminaron de subir, el servidor anota el historial y pone la nota "FOTOS DRIVE ..." en CarFlow.
+
+Los auxiliares (nombre, oficina, PIN) se cargan en la web: `SIXTAPPS/FOTOS/admin.php`.
 Si alguna no se puede subir después de muchos intentos, la lista muestra "X fotos no se pudieron subir" con **Reintentar**.
 
 ## Configurar un celular (una vez)

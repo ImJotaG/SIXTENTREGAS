@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.igomez.sixtentregas.AppViewModel
 import com.igomez.sixtentregas.BuildConfig
+import com.igomez.sixtentregas.Auxiliar
 import com.igomez.sixtentregas.Avance
 import com.igomez.sixtentregas.Contrato
 import com.igomez.sixtentregas.R
@@ -253,12 +254,14 @@ fun ListaScreen(vm: AppViewModel) {
                     (vm.prefs.oficinaNombre ?: "") + (vm.actualizadoA?.let { "  ·  actualizado $it" } ?: ""),
                     fontSize = 13.sp, color = Gris
                 )
+                vm.auxActual?.let { Text("Usando: ${it.nombre}", fontSize = 13.sp, color = Naranja, fontWeight = FontWeight.SemiBold) }
             }
             IconButton(onClick = { vm.refrescar() }, enabled = !vm.cargandoLista) { Icon(Icons.Default.Refresh, "Actualizar", tint = Tinta) }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Menú", tint = Tinta) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Color.White) {
                     DropdownMenuItem(text = { Text("Buscar por número de contrato") }, onClick = { menu = false; vm.abrirManual() })
+                    if (vm.auxActual != null) DropdownMenuItem(text = { Text("Cambiar de auxiliar") }, onClick = { menu = false; vm.cambiarAux() })
                     DropdownMenuItem(text = { Text("Configurar (con clave)") }, onClick = { menu = false; vm.abrirConfiguracion() })
                     DropdownMenuItem(text = { Text("Créditos") }, onClick = { menu = false; vm.openCredits() })
                 }
@@ -275,8 +278,23 @@ fun ListaScreen(vm: AppViewModel) {
             shape = RoundedCornerShape(14.dp)
         )
 
+        // sin señal
+        if (!vm.conectado || vm.listaVieja != null) Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp))
+                .background(Color(0xFFFFF4E5)).padding(12.dp)
+        ) {
+            Text(
+                buildString {
+                    append("Sin señal")
+                    vm.listaVieja?.let { append(": lista de las $it") }
+                    if (vm.pendientesTotal > 0) append(". ${vm.pendientesTotal} foto(s) esperando para subir")
+                },
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFB45309)
+            )
+        }
+
         // fotos que todavía se están subiendo / que fallaron
-        if (vm.pendientesTotal > 0 || vm.fallidas > 0) Row(
+        if ((vm.conectado && vm.pendientesTotal > 0) || vm.fallidas > 0) Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(12.dp))
                 .background(if (vm.fallidas > 0) Color(0xFFFDECEC) else NaranjaSuave).padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -303,6 +321,9 @@ fun ListaScreen(vm: AppViewModel) {
         }
         PoweredBy(vm::openCredits)
     }
+
+    // ¿Quién sos?
+    vm.pedirAuxPara?.let { c -> QuienSosDialog(vm.auxiliares, c, onElegir = vm::elegirAux, onCancelar = vm::cancelarAux) }
 
     // confirmación grande: ¿es este auto?
     elegido?.let { c ->
@@ -451,4 +472,78 @@ fun CreditsScreen(onBack: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(16.dp)
         )
     }
+}
+
+
+// ======================= ¿QUIÉN SOS? =======================
+
+@Composable
+fun QuienSosDialog(auxiliares: List<Auxiliar>, c: Contrato, onElegir: (Auxiliar, String) -> Boolean, onCancelar: () -> Unit) {
+    var elegido by remember { mutableStateOf<Auxiliar?>(null) }
+    var pin by remember { mutableStateOf("") }
+    var mal by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onCancelar,
+        containerColor = Color.White,
+        title = { Text(if (elegido == null) "¿Quién sos?" else elegido!!.nombre, fontWeight = FontWeight.Bold) },
+        text = {
+            val a = elegido
+            if (a == null) {
+                Column {
+                    Text("Fotos del ${c.mat.ifBlank { "contrato " + c.contrato }}", fontSize = 14.sp, color = Gris)
+                    Spacer(Modifier.height(10.dp))
+                    LazyColumn(Modifier.height((auxiliares.size.coerceAtMost(6) * 62).dp)) {
+                        items(auxiliares, key = { it.id }) { x ->
+                            Text(
+                                x.nombre, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Tinta,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(14.dp))
+                                    .border(1.5.dp, Linea, RoundedCornerShape(14.dp)).clickable { elegido = x; pin = ""; mal = false }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                            )
+                        }
+                    }
+                }
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (mal) "PIN incorrecto, probá de nuevo" else "Tu PIN de 4 números", fontSize = 14.sp, color = if (mal) Rojo else Gris)
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        repeat(4) { i ->
+                            Box(
+                                Modifier.size(18.dp).clip(RoundedCornerShape(9.dp))
+                                    .background(if (i < pin.length) Naranja else Linea)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    // teclado numérico grande
+                    val teclas = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "<")
+                    teclas.chunked(3).forEach { fila ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 5.dp)) {
+                            fila.forEach { t ->
+                                Box(
+                                    Modifier.size(64.dp, 52.dp).clip(RoundedCornerShape(12.dp))
+                                        .background(if (t.isEmpty()) Color.Transparent else Fondo2)
+                                        .clickable(enabled = t.isNotEmpty()) {
+                                            mal = false
+                                            if (t == "<") pin = pin.dropLast(1)
+                                            else if (pin.length < 4) {
+                                                pin += t
+                                                if (pin.length == 4 && !onElegir(a, pin)) { mal = true; pin = "" }
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) { Text(if (t == "<") "Borrar" else t, fontSize = if (t == "<") 13.sp else 22.sp, fontWeight = FontWeight.Bold, color = Tinta) }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = { if (elegido != null) elegido = null else onCancelar() }) { Text(if (elegido != null) "Volver" else "Cancelar") }
+        }
+    )
 }

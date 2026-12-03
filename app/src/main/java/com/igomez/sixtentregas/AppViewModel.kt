@@ -25,7 +25,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.IOException
+import java.security.MessageDigest
 
 sealed interface Screen {
     data object Login : Screen
@@ -39,6 +46,9 @@ sealed interface Screen {
 }
 
 class UserError(message: String) : Exception(message)
+
+/** Minutos que queda elegido el auxiliar sin volver a pedir el PIN */
+const val AUX_MINUTOS = 15
 
 /** Estado de las subidas de un contrato */
 data class Avance(val pendientes: Int, val subidas: Int)
@@ -76,6 +86,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var filtro by mutableStateOf("")
     private var autoRefresh: Job? = null
 
+    // ---------- sin señal ----------
+    var conectado by mutableStateOf(true); private set
+    var listaVieja by mutableStateOf<String?>(null); private set   // hora de la lista guardada que se está mostrando sin señal
+    private val red = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    private val redCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) { viewModelScope.launch { conectado = true; if (screen == Screen.Lista && listaVieja != null) refrescar(true) } }
+        override fun onLost(network: Network) { viewModelScope.launch { conectado = hayRed() } }
+    }
+
+    // ---------- auxiliares ----------
+    var auxiliares by mutableStateOf<List<Auxiliar>>(emptyList()); private set
+    var pedirAuxPara by mutableStateOf<Contrato?>(null); private set   // contrato que espera "¿Quién sos?"
+    val auxActual: Auxiliar? get() = auxiliares.firstOrNull { it.id == prefs.auxId }
+
     // ---------- fotos ----------
     val avance = mutableStateMapOf<String, Avance>()          // por contrato
     var pendientesTotal by mutableStateOf(0); private set
@@ -86,6 +110,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         infos.observeForever(observer)
+        conectado = hayRed()
+        runCatching { red.registerDefaultNetworkCallback(redCallback) }
+        auxiliares = leerAuxiliares(prefs.auxiliaresGuardados)
         if (prefs.email != null) despuesDelLogin()
     }
 
@@ -242,9 +269,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 contratos = server.contratosHoy(ofi)
                 errorLista = null
+                listaVieja = null
                 actualizadoA = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
+                guardarLista(contratos, actualizadoA!!)
+                cargarAuxiliares(ofi)
             } catch (e: Exception) {
-                if (!silencioso || contratos.isEmpty()) errorLista = errorText(e)
+                // sin señal: se usa la última lista de hoy que se guardó
+                val (vieja, hora) = leerLista()
+                if (vieja != null && (contratos.isEmpty() || listaVieja != null || !silencioso)) {
+                    if (contratos.isEmpty()) contratos = vieja
+                    listaVieja = hora
+                    errorLista = null
+                } else if (!silencioso || contratos.isEmpty()) errorLista = errorText(e)
             } finally {
                 cargandoLista = false
             }
@@ -266,11 +302,71 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // =============== CÁMARA Y SUBIDA ===============
 
+    /** Antes de la cámara: si nadie eligió su nombre hace poco, se pregunta "¿Quién sos?" */
     fun abrirCamara(c: Contrato) {
+        val vigente = auxActual != null && System.currentTimeMillis() - prefs.auxDesde < AUX_MINUTOS * 60_000L
+        if (!vigente && auxiliares.isNotEmpty()) { pedirAuxPara = c; return }
+        if (auxiliares.isEmpty()) message = "No hay auxiliares cargados para esta oficina: las fotos quedan sin nombre"
+        irACamara(c)
+    }
+
+    private fun irACamara(c: Contrato) {
         detenerAuto()
         fotosSesion = 0
+        prefs.auxDesde = System.currentTimeMillis()
         screen = Screen.Camara(c)
     }
+
+    fun cancelarAux() { pedirAuxPara = null }
+
+    /** PIN del auxiliar: se controla en el celular (funciona sin señal) */
+    fun elegirAux(a: Auxiliar, pin: String): Boolean {
+        if (hashPin(a.id, pin) != a.hash) return false
+        prefs.auxId = a.id
+        val c = pedirAuxPara
+        pedirAuxPara = null
+        if (c != null) irACamara(c)
+        return true
+    }
+
+    /** Otro auxiliar va a usar el celular */
+    fun cambiarAux() { prefs.auxId = null; prefs.auxDesde = 0L; message = "Listo: al tocar un auto se pide el nombre" }
+
+    private fun hashPin(id: String, pin: String): String =
+        MessageDigest.getInstance("SHA-256").digest("$id:$pin".toByteArray()).joinToString("") { "%02x".format(it) }
+
+    private fun cargarAuxiliares(ofi: String) = viewModelScope.launch {
+        runCatching { server.auxiliares(ofi) }.onSuccess { l ->
+            auxiliares = l
+            prefs.auxiliaresGuardados = JSONArray().apply {
+                l.forEach { put(JSONObject().put("id", it.id).put("nombre", it.nombre).put("codigo", it.codigo).put("hash", it.hash)) }
+            }.toString()
+        }
+    }
+
+    private fun leerAuxiliares(json: String?): List<Auxiliar> = runCatching {
+        val a = JSONArray(json ?: return emptyList())
+        (0 until a.length()).map { a.getJSONObject(it).let { o -> Auxiliar(o.getString("id"), o.getString("nombre"), o.optString("codigo"), o.getString("hash")) } }
+    }.getOrDefault(emptyList())
+
+    private fun guardarLista(l: List<Contrato>, hora: String) {
+        val arr = JSONArray()
+        l.forEach { arr.put(JSONObject().put("c", it.contrato).put("m", it.mat).put("mo", it.modelo).put("cl", it.cliente).put("h", it.hora)) }
+        prefs.listaGuardada = JSONObject().put("dia", hoy()).put("hora", hora).put("ofi", prefs.oficina).put("filas", arr).toString()
+    }
+
+    private fun leerLista(): Pair<List<Contrato>?, String?> = runCatching {
+        val j = JSONObject(prefs.listaGuardada ?: return null to null)
+        if (j.optString("dia") != hoy() || j.optString("ofi") != prefs.oficina) return null to null
+        val a = j.getJSONArray("filas")
+        (0 until a.length()).map { i -> a.getJSONObject(i).let { Contrato(it.getString("c"), it.optString("m"), it.optString("mo"), it.optString("cl"), it.optString("h")) } } to j.optString("hora")
+    }.getOrDefault(null to null)
+
+    private fun hoy() = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+
+    private fun hayRed(): Boolean = runCatching {
+        red.getNetworkCapabilities(red.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }.getOrDefault(true)
 
     /** Foto sacada: se achica y entra a la cola de subida */
     fun nuevaFoto(c: Contrato, foto: Uri) {
@@ -278,7 +374,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val n = fotosSesion
         viewModelScope.launch {
             try {
-                Subidas.agregar(ctx, foto, c.contrato, n)
+                Subidas.agregar(ctx, foto, c.contrato, n, auxActual?.codigo ?: "")
             } catch (e: Exception) {
                 fotosSesion -= 1
                 message = "No se pudo guardar la foto. Sacala de nuevo."
@@ -289,8 +385,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun terminarFotos(c: Contrato) {
         val n = fotosSesion
         if (n > 0) {
-            message = "$n foto${if (n == 1) "" else "s"} del contrato ${c.contrato}: se siguen subiendo solas"
-            viewModelScope.launch { server.anotarFotos(c, n, prefs.oficina ?: "") }
+            message = if (conectado) "$n foto${if (n == 1) "" else "s"} del contrato ${c.contrato}: se siguen subiendo solas"
+                      else "Sin señal: las $n fotos se suben solas cuando vuelva"
+            // corre cuando terminan de subir todas: historial + nota en CarFlow
+            Subidas.encolarNota(ctx, c.contrato, c.mat, prefs.auxId ?: "", n, prefs.oficina ?: "")
+            prefs.auxDesde = System.currentTimeMillis()
         }
         abrirLista()
     }
@@ -346,6 +445,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         infos.removeObserver(observer)
+        runCatching { red.unregisterNetworkCallback(redCallback) }
         consentWaiter?.complete(null)
     }
 }

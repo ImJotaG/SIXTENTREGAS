@@ -35,10 +35,12 @@ object Subidas {
     fun dirFallidas(ctx: Context) = File(ctx.filesDir, "fallidas").apply { mkdirs() }
 
     /** Achica la foto de la cámara, la deja en la cola y la manda a subir. Devuelve el nombre que va a tener en Drive. */
-    suspend fun agregar(ctx: Context, foto: Uri, contrato: String, numero: Int): String = withContext(Dispatchers.IO) {
+    suspend fun agregar(ctx: Context, foto: Uri, contrato: String, numero: Int, auxCodigo: String): String = withContext(Dispatchers.IO) {
         val bytes = ImageUtil.compress(ctx, foto)
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val nombre = "${contrato}_${stamp}_%02d.jpg".format(numero)
+        val aux = auxCodigo.filter { it.isLetterOrDigit() }.uppercase().ifEmpty { "AUX" }
+        // 50600_20261203_142000_JPEREZ_01.jpg: el código dice quién sacó la foto
+        val nombre = "${contrato}_${stamp}_${aux}_%02d.jpg".format(numero)
         val f = File(dir(ctx), nombre)
         f.writeBytes(bytes)
         foto.path?.let { File(it).delete() }   // la original de la cámara ya no hace falta
@@ -54,6 +56,21 @@ object Subidas {
             .addTag(TAG).addTag(tagContrato(contrato))
             .build()
         // todas en una sola fila: se suben de a una, en orden
+        WorkManager.getInstance(ctx).enqueueUniqueWork(COLA, ExistingWorkPolicy.APPEND_OR_REPLACE, req)
+    }
+
+    /**
+     * Al terminar: se pone al final de la fila, así corre cuando ya subieron todas las fotos de antes.
+     * Avisa al servidor (historial + nota "FOTOS DRIVE" en CarFlow).
+     */
+    fun encolarNota(ctx: Context, contrato: String, mat: String, aux: String, cantidad: Int, ofi: String) {
+        val stamp = SimpleDateFormat("dd/MM HH:mm", Locale.US).format(Date())
+        val req = OneTimeWorkRequestBuilder<NotaWorker>()
+            .setInputData(workDataOf("contrato" to contrato, "mat" to mat, "aux" to aux, "cantidad" to cantidad, "ofi" to ofi, "sacadas" to stamp))
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .addTag("nota")
+            .build()
         WorkManager.getInstance(ctx).enqueueUniqueWork(COLA, ExistingWorkPolicy.APPEND_OR_REPLACE, req)
     }
 
@@ -119,5 +136,24 @@ class SubirFotoWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
         if (runAttemptCount < 12) return Result.retry()
         f.renameTo(File(Subidas.dirFallidas(applicationContext), f.name))
         return Result.success()
+    }
+}
+
+/** Avisa al servidor que terminaron de subir las fotos de un contrato */
+class NotaWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val d = inputData
+        val api = ServerApi { force -> Tokens.get(applicationContext, force) ?: throw SinPermiso() }
+        return try {
+            api.nota(
+                d.getString("contrato") ?: return Result.success(), d.getString("mat") ?: "", d.getString("aux") ?: "",
+                d.getInt("cantidad", 0), d.getString("ofi") ?: "", d.getString("sacadas") ?: ""
+            )
+            Result.success()
+        } catch (e: ServerError) {
+            Result.success()   // el servidor contestó (error de datos): no tiene sentido reintentar
+        } catch (e: Exception) {
+            if (runAttemptCount < 15) Result.retry() else Result.success()
+        }
     }
 }

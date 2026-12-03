@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit
 
 data class Oficina(val sigla: String, val nombre: String)
 data class Contrato(val contrato: String, val mat: String, val modelo: String, val cliente: String, val hora: String)
+data class Auxiliar(val id: String, val nombre: String, val codigo: String, val hash: String)
 
 class ServerError(message: String) : Exception(message)
 
@@ -41,8 +42,16 @@ class ServerApi(private val token: suspend (force: Boolean) -> String) {
 
     suspend fun pin(pin: String): Boolean = post("pin", "pin" to pin).optBoolean("ok")
 
-    suspend fun anotarFotos(c: Contrato, cantidad: Int, ofi: String) {
-        runCatching { post("fotos", "contrato" to c.contrato, "mat" to c.mat, "cantidad" to cantidad.toString(), "ofi" to ofi) }
+    suspend fun auxiliares(ofi: String): List<Auxiliar> {
+        val arr = get("auxiliares", "ofi" to ofi).optJSONArray("auxiliares") ?: return emptyList()
+        return (0 until arr.length()).map { i ->
+            arr.getJSONObject(i).let { Auxiliar(it.getString("id"), it.getString("nombre"), it.optString("codigo"), it.getString("hash")) }
+        }
+    }
+
+    /** Ya subieron las fotos de un contrato: queda en el historial y el servidor pone la nota en CarFlow */
+    suspend fun nota(contrato: String, mat: String, aux: String, cantidad: Int, ofi: String, sacadas: String) {
+        post("nota", "contrato" to contrato, "mat" to mat, "aux" to aux, "cantidad" to cantidad.toString(), "ofi" to ofi, "sacadas" to sacadas)
     }
 
     // ---------- internos ----------

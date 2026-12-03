@@ -29,6 +29,18 @@ class Prefs(context: Context) {
     var oficinaNombre: String?
         get() = str("oficinaNombre"); set(v) = put("oficinaNombre", v)
 
+    // última lista de contratos y auxiliares (para usar sin señal)
+    var listaGuardada: String?
+        get() = str("lista"); set(v) = put("lista", v)
+    var auxiliaresGuardados: String?
+        get() = str("auxiliares"); set(v) = put("auxiliares", v)
+
+    // auxiliar que está usando el celular (se pide de nuevo pasado un rato)
+    var auxId: String?
+        get() = str("auxId"); set(v) = put("auxId", v)
+    var auxDesde: Long
+        get() = sp.getLong("auxDesde", 0L); set(v) = sp.edit().putLong("auxDesde", v).apply()
+
     val configurado: Boolean get() = folderId != null && driveId != null && oficina != null
 
     /** Id de la carpeta de Drive de cada contrato (para no buscarla en cada foto) */

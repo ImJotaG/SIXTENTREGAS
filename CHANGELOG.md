@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 1.1.0 (build 3) - 2026-12-03
+- "¿Quién sos?": cada auxiliar elige su nombre y pone su PIN (queda elegido 15 minutos). Funciona sin señal.
+- El nombre del auxiliar va en cada foto: 50600_20261203_142000_JPEREZ_01.jpg.
+- Al terminar de subir todas las fotos de un contrato: historial en la web y nota "FOTOS DRIVE" en CarFlow (lo hace el servidor).
+- Sin señal: se muestra la última lista de hoy y el aviso de fotos esperando para subir.
+
 ## 1.0.1 (build 2) - 2026-12-03
 - Compilada con el ID de cliente web de Google (login con Google).
 
