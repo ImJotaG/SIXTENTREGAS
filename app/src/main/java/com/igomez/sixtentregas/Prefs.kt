@@ -32,6 +32,8 @@ class Prefs(context: Context) {
     // última lista de contratos y auxiliares (para usar sin señal)
     var listaGuardada: String?
         get() = str("lista"); set(v) = put("lista", v)
+    var conCarpeta: String?
+        get() = str("conCarpeta"); set(v) = put("conCarpeta", v)
     var auxiliaresGuardados: String?
         get() = str("auxiliares"); set(v) = put("auxiliares", v)
 

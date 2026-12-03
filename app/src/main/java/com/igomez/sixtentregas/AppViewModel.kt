@@ -84,6 +84,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var errorLista by mutableStateOf<String?>(null); private set
     var actualizadoA by mutableStateOf<String?>(null); private set
     var filtro by mutableStateOf("")
+    var conCarpeta by mutableStateOf<Set<String>>(emptySet()); private set   // contratos que ya tienen carpeta en Drive
+    var verSubidos by mutableStateOf(false)
     private var autoRefresh: Job? = null
 
     // ---------- sin señal ----------
@@ -113,6 +115,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         conectado = hayRed()
         runCatching { red.registerDefaultNetworkCallback(redCallback) }
         auxiliares = leerAuxiliares(prefs.auxiliaresGuardados)
+        conCarpeta = prefs.conCarpeta?.split(",")?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
         if (prefs.email != null) despuesDelLogin()
     }
 
@@ -273,6 +276,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 actualizadoA = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
                 guardarLista(contratos, actualizadoA!!)
                 cargarAuxiliares(ofi)
+                revisarCarpetas()
             } catch (e: Exception) {
                 // sin señal: se usa la última lista de hoy que se guardó
                 val (vieja, hora) = leerLista()
@@ -287,10 +291,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Se fija en Drive qué contratos ya tienen carpeta (ya les sacaron fotos) */
+    private fun revisarCarpetas() = viewModelScope.launch {
+        val driveId = prefs.driveId ?: return@launch
+        val raiz = prefs.folderId ?: return@launch
+        runCatching { drive.foldersExisting(driveId, raiz, contratos.map { it.contrato }) }
+            .onSuccess { conCarpeta = it; prefs.conCarpeta = it.joinToString(",") }
+    }
+
+    /** Sin carpeta en Drive (o con fotos subiéndose desde este celular); los demás solo si se pide verlos */
     fun contratosFiltrados(): List<Contrato> {
         val q = filtro.uppercase().filter { it.isLetterOrDigit() }
-        return if (q.isEmpty()) contratos else contratos.filter { it.mat.contains(q) || it.contrato.contains(q) }
+        val base = if (q.isEmpty()) contratos else contratos.filter { it.mat.contains(q) || it.contrato.contains(q) }
+        // buscando una matrícula se muestra igual aunque ya tenga fotos
+        if (verSubidos || q.isNotEmpty()) return base
+        return base.filter { it.contrato !in conCarpeta || (avance[it.contrato]?.pendientes ?: 0) > 0 }
     }
+
+    fun cantidadSubidos(): Int = contratos.count { it.contrato in conCarpeta && (avance[it.contrato]?.pendientes ?: 0) == 0 }
 
     fun abrirManual() { detenerAuto(); screen = Screen.Manual }
 
@@ -389,6 +407,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                       else "Sin señal: las $n fotos se suben solas cuando vuelva"
             // corre cuando terminan de subir todas: historial + nota en CarFlow
             Subidas.encolarNota(ctx, c.contrato, c.mat, prefs.auxId ?: "", n, prefs.oficina ?: "")
+            conCarpeta = conCarpeta + c.contrato
             prefs.auxDesde = System.currentTimeMillis()
         }
         abrirLista()

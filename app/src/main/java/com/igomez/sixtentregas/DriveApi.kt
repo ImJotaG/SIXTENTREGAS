@@ -73,6 +73,17 @@ class DriveApi(private val token: suspend (force: Boolean) -> String) {
         return DriveItem(json.getString("id"), json.getString("name"))
     }
 
+    /** De estos nombres, cuáles ya tienen carpeta dentro de parentId (de a 25 por consulta) */
+    suspend fun foldersExisting(driveId: String, parentId: String, names: List<String>): Set<String> {
+        val out = mutableSetOf<String>()
+        names.distinct().chunked(25).forEach { grupo ->
+            val q = "'$parentId' in parents and mimeType='$folderMime' and trashed=false and (" +
+                grupo.joinToString(" or ") { "name='${it.replace("'", "\\'")}'" } + ")"
+            queryFolders(driveId, q, 100).forEach { out += it.name }
+        }
+        return out
+    }
+
     /** Carpeta del contrato dentro de la raíz: si no existe la crea */
     suspend fun findOrCreate(driveId: String, parentId: String, name: String): DriveItem =
         findFolder(driveId, parentId, name) ?: createFolder(name, parentId)

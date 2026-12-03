@@ -312,10 +312,24 @@ fun ListaScreen(vm: AppViewModel) {
         LazyColumn(Modifier.weight(1f).padding(top = 6.dp)) {
             vm.errorLista?.let { e -> item { EmptyText(e) } }
             if (!vm.cargandoLista && vm.errorLista == null && lista.isEmpty()) item {
-                EmptyText(if (vm.filtro.isNotBlank()) "Ninguna matrícula con \"${vm.filtro}\"." else "Todavía no salió ningún contrato hoy de esta oficina.")
+                EmptyText(
+                    when {
+                        vm.filtro.isNotBlank() -> "Ninguna matrícula con \"${vm.filtro}\"."
+                        vm.contratos.isNotEmpty() -> "Todos los contratos de hoy ya tienen fotos."
+                        else -> "Todavía no salió ningún contrato hoy de esta oficina."
+                    }
+                )
             }
             items(lista, key = { it.contrato }) { c ->
-                FilaContrato(c, vm.avance[c.contrato]) { elegido = c }
+                FilaContrato(c, vm.avance[c.contrato], c.contrato in vm.conCarpeta) { elegido = c }
+            }
+            val subidos = vm.cantidadSubidos()
+            if (subidos > 0 && vm.filtro.isBlank()) item {
+                Text(
+                    if (vm.verSubidos) "Ocultar los que ya tienen fotos" else "Ver también los que ya tienen fotos ($subidos)",
+                    fontSize = 14.sp, color = Naranja, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().clickable { vm.verSubidos = !vm.verSubidos }.padding(16.dp)
+                )
             }
             item { Spacer(Modifier.height(12.dp)) }
         }
@@ -351,7 +365,7 @@ fun ListaScreen(vm: AppViewModel) {
 }
 
 @Composable
-private fun FilaContrato(c: Contrato, avance: Avance?, onClick: () -> Unit) {
+private fun FilaContrato(c: Contrato, avance: Avance?, tieneCarpeta: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(18.dp)).border(1.5.dp, Linea, RoundedCornerShape(18.dp))
@@ -363,6 +377,9 @@ private fun FilaContrato(c: Contrato, avance: Avance?, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(c.modelo.ifBlank { "Contrato ${c.contrato}" }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Tinta, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("Contrato ${c.contrato}" + (if (c.hora.isNotBlank()) "  ·  ${c.hora}" else ""), fontSize = 13.sp, color = Gris)
+            if (tieneCarpeta && (avance == null || avance.pendientes + avance.subidas == 0)) Text(
+                "Ya tiene carpeta en Drive", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Verde
+            )
             if (avance != null && (avance.pendientes + avance.subidas) > 0) Text(
                 if (avance.pendientes > 0) "Subiendo ${avance.pendientes} foto(s)" else "${avance.subidas} foto(s) subidas",
                 fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (avance.pendientes > 0) Naranja else Verde

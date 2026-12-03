@@ -1,5 +1,8 @@
 # Historial de versiones
 
+## 1.1.1 (build 4) - 2026-12-03
+- La lista muestra solo los contratos que todavía no tienen carpeta en Drive. "Ver también los que ya tienen fotos" abajo; buscando una matrícula aparecen todos.
+
 ## 1.1.0 (build 3) - 2026-12-03
 - "¿Quién sos?": cada auxiliar elige su nombre y pone su PIN (queda elegido 15 minutos). Funciona sin señal.
 - El nombre del auxiliar va en cada foto: 50600_20261203_142000_JPEREZ_01.jpg.
