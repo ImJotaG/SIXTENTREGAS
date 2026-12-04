@@ -7,7 +7,13 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.view.OrientationEventListener
+import android.view.Surface
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
@@ -174,20 +180,55 @@ private fun Visor(onPhoto: (Uri) -> Unit) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
-    val previewView = remember { PreviewView(ctx) }
+    // la vista muestra la foto entera (sin recortar): lo que se ve es lo que sale
+    val previewView = remember { PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
+    val resolucion = remember {
+        ResolutionSelector.Builder()
+            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+            .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+            .build()
+    }
     val imageCapture = remember {
-        ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
+        ImageCapture.Builder()
+            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+            .setJpegQuality(95)
+            .setResolutionSelector(resolucion)
+            .build()
     }
     val flash = remember { Animatable(0f) }
+    var camara by remember { mutableStateOf<Camera?>(null) }
+    var zoomMin by remember { mutableStateOf(1f) }
+    var granAngular by remember { mutableStateOf(false) }
+
+    // celular de costado: la foto se guarda derecha (la pantalla de la app queda vertical)
+    DisposableEffect(Unit) {
+        val listener = object : OrientationEventListener(ctx) {
+            override fun onOrientationChanged(grados: Int) {
+                if (grados == ORIENTATION_UNKNOWN) return
+                imageCapture.targetRotation = when (grados) {
+                    in 45..134 -> Surface.ROTATION_270
+                    in 135..224 -> Surface.ROTATION_180
+                    in 225..314 -> Surface.ROTATION_90
+                    else -> Surface.ROTATION_0
+                }
+            }
+        }
+        if (listener.canDetectOrientation()) listener.enable()
+        onDispose { listener.disable() }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val future = ProcessCameraProvider.getInstance(ctx)
         future.addListener({
             val provider = future.get()
-            val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
+            val preview = Preview.Builder().setResolutionSelector(resolucion).build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
             runCatching {
                 provider.unbindAll()
-                provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageCapture)
+                val cam = provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageCapture)
+                camara = cam
+                // sin zoom: 1x (algunos celulares arrancan con zoom)
+                cam.cameraControl.setZoomRatio(1f)
+                zoomMin = cam.cameraInfo.zoomState.value?.minZoomRatio ?: 1f
             }.onFailure { Toast.makeText(ctx, "No se pudo abrir la cámara", Toast.LENGTH_SHORT).show() }
         }, ContextCompat.getMainExecutor(ctx))
         onDispose { runCatching { future.get().unbindAll() } }
@@ -215,6 +256,18 @@ private fun Visor(onPhoto: (Uri) -> Unit) {
     Box(Modifier.fillMaxSize()) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().alpha(flash.value).background(Color.White))
+        // gran angular (si el celular tiene): para que entre el auto entero
+        if (zoomMin < 0.95f) Text(
+            if (granAngular) "Gran angular" else "1x",
+            color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 58.dp)
+                .clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = 0.55f))
+                .clickable {
+                    granAngular = !granAngular
+                    camara?.cameraControl?.setZoomRatio(if (granAngular) zoomMin else 1f)
+                }
+                .padding(horizontal = 14.dp, vertical = 9.dp)
+        )
         val source = remember { MutableInteractionSource() }
         val pressed by source.collectIsPressedAsState()
         val s by animateFloatAsState(if (pressed) 0.88f else 1f, label = "shutter")

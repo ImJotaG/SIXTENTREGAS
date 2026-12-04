@@ -35,12 +35,11 @@ object Subidas {
     fun dirFallidas(ctx: Context) = File(ctx.filesDir, "fallidas").apply { mkdirs() }
 
     /** Achica la foto de la cámara, la deja en la cola y la manda a subir. Devuelve el nombre que va a tener en Drive. */
-    suspend fun agregar(ctx: Context, foto: Uri, contrato: String, numero: Int, auxCodigo: String): String = withContext(Dispatchers.IO) {
+    suspend fun agregar(ctx: Context, foto: Uri, contrato: String, mat: String, numero: Int, auxCodigo: String): String = withContext(Dispatchers.IO) {
         val bytes = ImageUtil.compress(ctx, foto)
-        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val aux = auxCodigo.filter { it.isLetterOrDigit() }.uppercase().ifEmpty { "AUX" }
-        // 50600_20261203_142000_JPEREZ_01.jpg: el código dice quién sacó la foto
-        val nombre = "${contrato}_${stamp}_${aux}_%02d.jpg".format(numero)
+        val limpio = { t: String, def: String -> t.filter { it.isLetterOrDigit() }.uppercase().ifEmpty { def } }
+        // 53123_ABB1234_IGOMEZ_01.jpg: contrato, matrícula, quién la sacó y número de foto
+        val nombre = "${contrato}_${limpio(mat, "SINMAT")}_${limpio(auxCodigo, "AUX")}_%02d.jpg".format(numero)
         val f = File(dir(ctx), nombre)
         f.writeBytes(bytes)
         foto.path?.let { File(it).delete() }   // la original de la cámara ya no hace falta

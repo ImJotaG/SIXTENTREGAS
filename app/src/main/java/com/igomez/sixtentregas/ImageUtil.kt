@@ -10,12 +10,12 @@ import java.io.ByteArrayOutputStream
 import kotlin.math.max
 
 /**
- * Reduce la foto antes de subirla (lado mayor 2048 px, JPEG 85%).
- * Una foto de 4-6 MB queda en ~500 KB: 60 fotos suben rapido aun con datos moviles.
+ * Prepara la foto para subirla: lado mayor hasta 3264 px y JPEG 92% (se ven bien los detalles de un daño).
+ * Gira la foto según cómo estaba el celular. Una foto queda en ~1,5 MB.
  */
 object ImageUtil {
-    private const val MAX_SIDE = 2048
-    private const val QUALITY = 85
+    private const val MAX_SIDE = 3264
+    private const val QUALITY = 92
 
     fun compress(context: Context, uri: Uri): ByteArray {
         val cr = context.contentResolver

@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 1.3.0 (build 6) - 2026-12-04
+- Mejor calidad: foto a máxima resolución de la cámara, se sube hasta 3264 px al 92%.
+- Nombre de las fotos: CONTRATO_MATRICULA_USUARIO_NN.jpg (ej. 53123_ABB1234_IGOMEZ_01.jpg).
+- Cámara sin zoom (1x) y la vista muestra la foto entera; botón "Gran angular" si el celular tiene.
+- Con el celular de costado la foto sale derecha.
+
 ## 1.2.0 (build 5) - 2026-12-03
 - Modo app: Sixt Entregas puede ser la pantalla de inicio del celular (al prenderlo aparece la app, el botón de inicio vuelve a la app).
 - Menú: "Usar como pantalla de inicio" y "Salir del modo app (con clave)", que pide la clave de configuración (anda sin señal).

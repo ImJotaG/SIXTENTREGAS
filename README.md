@@ -14,7 +14,7 @@ Con la tecnología de IGOMEZ.
 4. Saca todas las fotos. Arriba ve cuántas sacó y cuántas faltan subir. Toca **Terminar**.
 5. Si el auto no aparece (contrato de otro día), menú > **Buscar por número de contrato**.
 
-Las fotos quedan como `50600_20261203_105700_JPEREZ_01.jpg` en la carpeta `50600` (si no existe se crea).
+Las fotos quedan como `50600_ABB1234_JPEREZ_01.jpg` (contrato, matrícula, auxiliar, número) en la carpeta `50600` (si no existe se crea).
 Sin señal la app muestra la última lista de hoy; las fotos esperan en el celular y se suben solas cuando vuelve la señal.
 Cuando terminaron de subir, el servidor anota el historial y pone la nota "FOTOS DRIVE ..." en CarFlow.
 

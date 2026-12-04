@@ -329,9 +329,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         irACamara(c)
     }
 
+    private var numeroInicial = 0   // para seguir la numeración si ya se sacaron fotos de ese contrato en este celular
+
     private fun irACamara(c: Contrato) {
         detenerAuto()
         fotosSesion = 0
+        numeroInicial = avance[c.contrato]?.let { it.subidas + it.pendientes } ?: 0
         prefs.auxDesde = System.currentTimeMillis()
         screen = Screen.Camara(c)
     }
@@ -399,7 +402,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val n = fotosSesion
         viewModelScope.launch {
             try {
-                Subidas.agregar(ctx, foto, c.contrato, n, auxActual?.codigo ?: "")
+                Subidas.agregar(ctx, foto, c.contrato, c.mat, numeroInicial + n, auxActual?.codigo ?: "")
             } catch (e: Exception) {
                 fotosSesion -= 1
                 message = "No se pudo guardar la foto. Sacala de nuevo."
