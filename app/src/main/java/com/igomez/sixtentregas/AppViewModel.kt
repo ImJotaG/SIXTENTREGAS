@@ -100,7 +100,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- auxiliares ----------
     var auxiliares by mutableStateOf<List<Auxiliar>>(emptyList()); private set
     var pedirAuxPara by mutableStateOf<Contrato?>(null); private set   // contrato que espera "¿Quién sos?"
-    val auxActual: Auxiliar? get() = auxiliares.firstOrNull { it.id == prefs.auxId }
+    private var pedirDeNuevo = false   // se bloqueó con la cámara abierta
+    private var auxCambio by mutableStateOf(0)   // para que la pantalla se entere cuando se borra el auxiliar
+    val auxActual: Auxiliar? get() { auxCambio; return auxiliares.firstOrNull { it.id == prefs.auxId } }
+
+    /** Se apagó la pantalla (bloqueo): la próxima vez se vuelve a pedir "¿Quién sos?" */
+    fun pantallaApagada() {
+        prefs.auxDesde = 0L
+        // en la cámara se mantiene el nombre para las fotos que ya se sacaron; al terminar se pide de nuevo
+        if (screen !is Screen.Camara) prefs.auxId = null else pedirDeNuevo = true
+        pedirAuxPara = null
+        auxCambio++
+    }
 
     // ---------- fotos ----------
     val avance = mutableStateMapOf<String, Avance>()          // por contrato
@@ -358,7 +369,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Otro auxiliar va a usar el celular */
-    fun cambiarAux() { prefs.auxId = null; prefs.auxDesde = 0L; message = "Listo: al tocar un auto se pide el nombre" }
+    fun cambiarAux() { prefs.auxId = null; prefs.auxDesde = 0L; auxCambio++; message = "Listo: al tocar un auto se pide el nombre" }
 
     private fun hashPin(id: String, pin: String): String =
         MessageDigest.getInstance("SHA-256").digest("$id:$pin".toByteArray()).joinToString("") { "%02x".format(it) }
@@ -420,6 +431,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             conCarpeta = conCarpeta + c.contrato
             prefs.auxDesde = System.currentTimeMillis()
         }
+        if (pedirDeNuevo) { pedirDeNuevo = false; prefs.auxId = null; prefs.auxDesde = 0L; auxCambio++ }
         abrirLista()
     }
 

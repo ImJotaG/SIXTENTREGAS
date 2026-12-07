@@ -70,7 +70,11 @@ fun AppRoot(vm: AppViewModel, activity: Activity) {
                 Screen.Credits -> CreditsScreen(onBack = vm::closeCredits)
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(12.dp)) {
+        // sin internet en pantallas sin aviso propio (al arrancar como pantalla de inicio sin WiFi)
+        if (!vm.conectado && vm.screen != Screen.Lista && vm.screen !is Screen.Camara) {
+            WifiAviso("Sin internet", Modifier.align(Alignment.TopCenter).padding(12.dp))
+        }
+                SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(12.dp)) {
             Snackbar(it, containerColor = Tinta, contentColor = Color.White, shape = RoundedCornerShape(12.dp))
         }
     }

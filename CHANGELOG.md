@@ -1,5 +1,9 @@
 # Historial de versiones
 
+## 1.4.0 (build 7) - 2026-12-07
+- Cada vez que se bloquea el celular se vuelve a pedir "¿Quién sos?" (si estaba en la cámara, se pide al terminar).
+- Botón "Conectar WiFi" cuando no hay internet (en todas las pantallas) y "WiFi" en el menú: abre la ventanita de WiFi de Android, sirve en modo pantalla de inicio.
+
 ## 1.3.0 (build 6) - 2026-12-04
 - Mejor calidad: foto a máxima resolución de la cámara, se sube hasta 3264 px al 92%.
 - Nombre de las fotos: CONTRATO_MATRICULA_USUARIO_NN.jpg (ej. 53123_ABB1234_IGOMEZ_01.jpg).

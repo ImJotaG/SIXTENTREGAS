@@ -50,6 +50,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -271,6 +272,7 @@ fun ListaScreen(vm: AppViewModel) {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Menú", tint = Tinta) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Color.White) {
                     DropdownMenuItem(text = { Text("Buscar por número de contrato") }, onClick = { menu = false; vm.abrirManual() })
+                    DropdownMenuItem(text = { Text("WiFi") }, onClick = { menu = false; abrirWifi(ctx) })
                     if (vm.auxActual != null) DropdownMenuItem(text = { Text("Cambiar de auxiliar") }, onClick = { menu = false; vm.cambiarAux() })
                     DropdownMenuItem(text = { Text("Configurar (con clave)") }, onClick = { menu = false; vm.abrirConfiguracion() })
                     if (!esInicio(ctx)) DropdownMenuItem(text = { Text("Usar como pantalla de inicio") }, onClick = { menu = false; abrirAjusteInicio(ctx) })
@@ -291,19 +293,14 @@ fun ListaScreen(vm: AppViewModel) {
         )
 
         // sin señal
-        if (!vm.conectado || vm.listaVieja != null) Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFFFFF4E5)).padding(12.dp)
-        ) {
-            Text(
-                buildString {
-                    append("Sin señal")
-                    vm.listaVieja?.let { append(": lista de las $it") }
-                    if (vm.pendientesTotal > 0) append(". ${vm.pendientesTotal} foto(s) esperando para subir")
-                },
-                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFB45309)
-            )
-        }
+        if (!vm.conectado || vm.listaVieja != null) WifiAviso(
+            buildString {
+                append("Sin señal")
+                vm.listaVieja?.let { append(": lista de las $it") }
+                if (vm.pendientesTotal > 0) append(". ${vm.pendientesTotal} foto(s) esperando para subir")
+            },
+            Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        )
 
         // fotos que todavía se están subiendo / que fallaron
         if ((vm.conectado && vm.pendientesTotal > 0) || vm.fallidas > 0) Row(
@@ -636,4 +633,35 @@ fun SalirDialog(vm: AppViewModel, onCerrar: () -> Unit) {
         },
         dismissButton = { TextButton(onClick = onCerrar) { Text("Cancelar") } }
     )
+}
+
+
+/** Abre la ventanita de WiFi de Android (encima de la app, sirve también en modo pantalla de inicio) */
+fun abrirWifi(ctx: Context) {
+    val intentos = buildList {
+        if (android.os.Build.VERSION.SDK_INT >= 29) add(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY))
+        add(Intent(Settings.ACTION_WIFI_SETTINGS))
+        add(Intent(Settings.ACTION_WIRELESS_SETTINGS))
+    }
+    for (i in intentos) {
+        if (runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
+    }
+}
+
+/** Aviso de "sin internet" con botón para conectar el WiFi */
+@Composable
+fun WifiAviso(texto: String, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFFFF4E5))
+            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(texto, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFB45309))
+        Button(
+            onClick = { abrirWifi(ctx) },
+            colors = ButtonDefaults.buttonColors(containerColor = Naranja, contentColor = Color.White),
+            shape = RoundedCornerShape(10.dp)
+        ) { Text("Conectar WiFi", fontWeight = FontWeight.SemiBold) }
+    }
 }
