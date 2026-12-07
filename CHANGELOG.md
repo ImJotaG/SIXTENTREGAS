@@ -1,5 +1,8 @@
 # Historial de versiones
 
+## 1.6.1 (build 10) - 2026-12-07
+- La app le dice al servidor qué versión tiene: el panel muestra la versión de cada celular y marca las desactualizadas.
+
 ## 1.6.0 (build 9) - 2026-12-07
 - Un celular puede tener varias oficinas (ej. Punta del Este + Aeropuerto Punta del Este): la lista junta los contratos de todas y muestra la sigla de cada uno. Necesita el api.php nuevo del servidor.
 

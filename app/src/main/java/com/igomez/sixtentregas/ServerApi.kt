@@ -76,6 +76,7 @@ class ServerApi(private val token: suspend (force: Boolean) -> String) {
     }
 
     private fun Request.Builder.auth(t: String) = header("Authorization", "Bearer $t").header("X-Token", t)
+        .header("X-App-Version", BuildConfig.VERSION_NAME)   // el panel muestra qué versión tiene cada celular
 
     /** Si el servidor dice que el token venció (401), se pide uno nuevo y se reintenta una vez. */
     private suspend fun call(build: (String) -> Request): JSONObject = withContext(Dispatchers.IO) {
