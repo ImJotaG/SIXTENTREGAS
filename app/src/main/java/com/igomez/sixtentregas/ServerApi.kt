@@ -11,7 +11,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 data class Oficina(val sigla: String, val nombre: String)
-data class Contrato(val contrato: String, val mat: String, val modelo: String, val cliente: String, val hora: String)
+data class Contrato(val contrato: String, val mat: String, val modelo: String, val cliente: String, val hora: String, val ofi: String = "")
 data class Auxiliar(val id: String, val nombre: String, val codigo: String, val hash: String)
 
 class ServerError(message: String) : Exception(message)
@@ -35,7 +35,7 @@ class ServerApi(private val token: suspend (force: Boolean) -> String) {
         val arr = j.optJSONArray("filas") ?: return emptyList()
         return (0 until arr.length()).map { i ->
             arr.getJSONObject(i).let {
-                Contrato(it.getString("contrato"), it.optString("mat"), it.optString("modelo"), it.optString("cliente"), it.optString("hora"))
+                Contrato(it.getString("contrato"), it.optString("mat"), it.optString("modelo"), it.optString("cliente"), it.optString("hora"), it.optString("ofi"))
             }
         }
     }

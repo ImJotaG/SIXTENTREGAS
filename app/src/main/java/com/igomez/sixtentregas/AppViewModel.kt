@@ -250,9 +250,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         load { oficinas = server.oficinas() }
     }
 
-    fun elegirOficina(o: Oficina) {
-        prefs.oficina = o.sigla
-        prefs.oficinaNombre = o.nombre
+    /** Oficinas del celular: una o varias (ej. Punta del Este y Aeropuerto Punta del Este con el mismo celular) */
+    fun elegirOficinas(os: List<Oficina>) {
+        if (os.isEmpty()) return
+        prefs.oficina = os.joinToString(",") { it.sigla }
+        prefs.oficinaNombre = os.joinToString(" + ") { it.nombre }
         configDesbloqueada = false
         contratos = emptyList()
         abrirLista()
@@ -429,7 +431,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun guardarLista(l: List<Contrato>, hora: String) {
         val arr = JSONArray()
-        l.forEach { arr.put(JSONObject().put("c", it.contrato).put("m", it.mat).put("mo", it.modelo).put("cl", it.cliente).put("h", it.hora)) }
+        l.forEach { arr.put(JSONObject().put("c", it.contrato).put("m", it.mat).put("mo", it.modelo).put("cl", it.cliente).put("h", it.hora).put("o", it.ofi)) }
         prefs.listaGuardada = JSONObject().put("dia", hoy()).put("hora", hora).put("ofi", prefs.oficina).put("filas", arr).toString()
     }
 
@@ -437,7 +439,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val j = JSONObject(prefs.listaGuardada ?: return null to null)
         if (j.optString("dia") != hoy() || j.optString("ofi") != prefs.oficina) return null to null
         val a = j.getJSONArray("filas")
-        (0 until a.length()).map { i -> a.getJSONObject(i).let { Contrato(it.getString("c"), it.optString("m"), it.optString("mo"), it.optString("cl"), it.optString("h")) } } to j.optString("hora")
+        (0 until a.length()).map { i -> a.getJSONObject(i).let { Contrato(it.getString("c"), it.optString("m"), it.optString("mo"), it.optString("cl"), it.optString("h"), it.optString("o")) } } to j.optString("hora")
     }.getOrDefault(null to null)
 
     private fun hoy() = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
@@ -466,7 +468,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             message = if (conectado) "$n foto${if (n == 1) "" else "s"} del contrato ${c.contrato}: se siguen subiendo solas"
                       else "Sin señal: las $n fotos se suben solas cuando vuelva"
             // corre cuando terminan de subir todas: historial + nota en CarFlow
-            Subidas.encolarNota(ctx, c.contrato, c.mat, prefs.auxId ?: "", n, prefs.oficina ?: "")
+            Subidas.encolarNota(ctx, c.contrato, c.mat, prefs.auxId ?: "", n, c.ofi.ifBlank { prefs.oficina?.substringBefore(',') ?: "" })
             conCarpeta = conCarpeta + c.contrato
             prefs.auxDesde = System.currentTimeMillis()
         }

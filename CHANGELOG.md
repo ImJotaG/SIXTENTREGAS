@@ -1,5 +1,8 @@
 # Historial de versiones
 
+## 1.6.0 (build 9) - 2026-12-07
+- Un celular puede tener varias oficinas (ej. Punta del Este + Aeropuerto Punta del Este): la lista junta los contratos de todas y muestra la sigla de cada uno. Necesita el api.php nuevo del servidor.
+
 ## 1.5.0 (build 8) - 2026-12-07
 - Actualización desde el panel: si en FOTOS/app.php hay publicada una versión más nueva, la lista muestra "Hay una versión nueva" con el botón Actualizar (baja el APK y abre el instalador de Android). La primera vez pide permitir instalar desde la app.
 
