@@ -54,6 +54,14 @@ class ServerApi(private val token: suspend (force: Boolean) -> String) {
         post("nota", "contrato" to contrato, "mat" to mat, "aux" to aux, "cantidad" to cantidad.toString(), "ofi" to ofi, "sacadas" to sacadas)
     }
 
+    /** Versión publicada en el panel (null si no hay ninguna) */
+    suspend fun version(): VersionNueva? {
+        val j = get("version")
+        val v = j.optString("version").takeIf { it.isNotBlank() && it != "null" } ?: return null
+        val url = j.optString("url").takeIf { it.startsWith("http") } ?: return null
+        return VersionNueva(v, url, j.optLong("tam"))
+    }
+
     // ---------- internos ----------
 
     private suspend fun get(a: String, vararg q: Pair<String, String>): JSONObject {

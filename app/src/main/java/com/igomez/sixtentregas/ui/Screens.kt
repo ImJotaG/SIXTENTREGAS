@@ -292,6 +292,25 @@ fun ListaScreen(vm: AppViewModel) {
             shape = RoundedCornerShape(14.dp)
         )
 
+        // versión nueva publicada en el panel
+        vm.versionNueva?.let { v ->
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFFFFF1E8)).padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    vm.bajandoVersion?.let { "Bajando la versión ${v.version}: $it%" } ?: "Hay una versión nueva: ${v.version}",
+                    Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Naranja
+                )
+                Button(
+                    onClick = { vm.actualizarApp() }, enabled = vm.bajandoVersion == null,
+                    colors = ButtonDefaults.buttonColors(containerColor = Naranja, contentColor = Color.White),
+                    shape = RoundedCornerShape(10.dp)
+                ) { Text("Actualizar", fontWeight = FontWeight.SemiBold) }
+            }
+        }
+
         // sin señal
         if (!vm.conectado || vm.listaVieja != null) WifiAviso(
             buildString {

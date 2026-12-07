@@ -289,6 +289,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 guardarLista(contratos, actualizadoA!!)
                 cargarAuxiliares(ofi)
                 revisarCarpetas()
+                buscarVersion()
             } catch (e: Exception) {
                 // sin señal: se usa la última lista de hoy que se guardó
                 val (vieja, hora) = leerLista()
@@ -328,6 +329,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!Regex("\\d{5}").matches(numero)) { message = "El contrato tiene 5 números"; return }
         val c = contratos.firstOrNull { it.contrato == numero } ?: Contrato(numero, "", "", "", "")
         abrirCamara(c)
+    }
+
+    // =============== ACTUALIZACIÓN DE LA APP (publicada en el panel) ===============
+
+    var versionNueva by mutableStateOf<VersionNueva?>(null); private set
+    var bajandoVersion by mutableStateOf<Int?>(null); private set   // avance 0..100 mientras baja
+    private var versionMirada = 0L
+
+    /** Como mucho cada 30 minutos, al actualizar la lista */
+    private fun buscarVersion() {
+        if (System.currentTimeMillis() - versionMirada < 30 * 60_000L) return
+        versionMirada = System.currentTimeMillis()
+        viewModelScope.launch {
+            runCatching { server.version() }.onSuccess { v ->
+                versionNueva = v?.takeIf { Actualizador.esMasNueva(it.version, BuildConfig.VERSION_NAME) }
+            }
+        }
+    }
+
+    fun actualizarApp() {
+        val v = versionNueva ?: return
+        if (bajandoVersion != null) return
+        if (!Actualizador.puedeInstalar(ctx)) {
+            message = "Activá \"Permitir de esta fuente\" y volvé a tocar Actualizar"
+            Actualizador.pedirPermiso(ctx)
+            return
+        }
+        viewModelScope.launch {
+            bajandoVersion = 0
+            try {
+                val apk = Actualizador.bajar(ctx, v) { p -> viewModelScope.launch { bajandoVersion = p } }
+                Actualizador.instalar(ctx, apk)
+            } catch (e: Exception) {
+                message = (e as? UserError)?.message ?: "No se pudo bajar la versión nueva. Probá de nuevo."
+            } finally {
+                bajandoVersion = null
+            }
+        }
     }
 
     // =============== CÁMARA Y SUBIDA ===============

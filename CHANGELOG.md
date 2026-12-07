@@ -1,5 +1,8 @@
 # Historial de versiones
 
+## 1.5.0 (build 8) - 2026-12-07
+- Actualización desde el panel: si en FOTOS/app.php hay publicada una versión más nueva, la lista muestra "Hay una versión nueva" con el botón Actualizar (baja el APK y abre el instalador de Android). La primera vez pide permitir instalar desde la app.
+
 ## 1.4.0 (build 7) - 2026-12-07
 - Cada vez que se bloquea el celular se vuelve a pedir "¿Quién sos?" (si estaba en la cámara, se pide al terminar).
 - Botón "Conectar WiFi" cuando no hay internet (en todas las pantallas) y "WiFi" en el menú: abre la ventanita de WiFi de Android, sirve en modo pantalla de inicio.
