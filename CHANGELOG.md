@@ -1,5 +1,10 @@
 # Historial de versiones
 
+## 1.7.0 (build 11) - 2026-12-11
+- Al tocar Actualizar aparece el aviso "Novedades" con las mejoras de la versión nueva (Actualizar ahora / Más tarde).
+  El texto sale de NOVEDADES.md del repositorio; si no hay internet o no hay texto, actualiza como antes.
+- El workflow pone esas novedades en la descripción del Release.
+
 ## 1.6.1 (build 10) - 2026-12-07
 - La app le dice al servidor qué versión tiene: el panel muestra la versión de cada celular y marca las desactualizadas.
 

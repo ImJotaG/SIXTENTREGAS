@@ -16,6 +16,9 @@ import java.util.concurrent.TimeUnit
 /** Versión publicada en el panel (FOTOS/app.php) */
 data class VersionNueva(val version: String, val url: String, val tam: Long)
 
+/** Mejoras de una versión, sacadas de NOVEDADES.md del repositorio */
+data class Novedad(val version: String, val cambios: List<String>)
+
 /** Baja el APK publicado y abre el instalador de Android (misma firma: se instala encima, sin perder nada) */
 object Actualizador {
 
@@ -31,6 +34,45 @@ object Actualizador {
         }
         return false
     }
+
+    /**
+     * Novedades que trae la versión publicada (las de todas las versiones entre la instalada y la publicada).
+     * Salen de NOVEDADES.md del repositorio, que se actualiza junto con cada versión.
+     * Si no hay internet o no hay texto, devuelve vacío y se actualiza como siempre.
+     */
+    suspend fun novedades(publicada: String, actual: String): List<Novedad> = withContext(Dispatchers.IO) {
+        runCatching {
+            val rapido = http.newBuilder().connectTimeout(6, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
+            val texto = rapido.newCall(Request.Builder().url(NOVEDADES_URL).build()).execute().use { r ->
+                if (!r.isSuccessful) return@runCatching emptyList<Novedad>()
+                r.body?.string().orEmpty()
+            }
+            leerNovedades(texto).filter { esMasNueva(it.version, actual) && !esMasNueva(it.version, publicada) }
+        }.getOrDefault(emptyList())
+    }
+
+    /** "## 1.7.0" abre una versión; cada "- texto" es una mejora */
+    fun leerNovedades(texto: String): List<Novedad> {
+        val lista = mutableListOf<Novedad>()
+        var version: String? = null
+        var cambios = mutableListOf<String>()
+        fun cerrar() { version?.let { v -> if (cambios.isNotEmpty()) lista += Novedad(v, cambios) } }
+        texto.lineSequence().map { it.trim() }.forEach { l ->
+            when {
+                l.startsWith("## ") -> {
+                    cerrar()
+                    version = l.removePrefix("## ").trim().split(' ').first()
+                    cambios = mutableListOf()
+                }
+                version != null && (l.startsWith("- ") || l.startsWith("* ")) ->
+                    cambios.add(l.drop(2).replace("**", "").trim())
+            }
+        }
+        cerrar()
+        return lista
+    }
+
+    private const val NOVEDADES_URL = "https://raw.githubusercontent.com/ImJotaG/SIXTENTREGAS/main/NOVEDADES.md"
 
     /** Android 8+: la app necesita el permiso "Instalar apps desconocidas" (se da una sola vez) */
     fun puedeInstalar(ctx: Context) = Build.VERSION.SDK_INT < 26 || ctx.packageManager.canRequestPackageInstalls()

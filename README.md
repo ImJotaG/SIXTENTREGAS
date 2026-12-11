@@ -61,3 +61,10 @@ La dirección del servidor está en `gradle.properties` (`SERVER_URL`).
 ## Versiones
 
 En `app/build.gradle.kts`: `appVersionCode` (+1 en cada entrega) y `appVersionName`. Cada cambio va en `CHANGELOG.md`.
+
+### Novedades (lo que ven los auxiliares)
+
+En cada versión agregar arriba en `NOVEDADES.md` una sección `## X.Y.Z` con las mejoras en frases simples.
+Cuando el panel publica esa versión y el auxiliar toca **Actualizar**, la app lee `NOVEDADES.md` de este
+repositorio (rama `main`) y muestra el aviso con las mejoras antes de bajar el APK.
+También se copian a la descripción del Release. El repositorio tiene que seguir siendo público para que la app lo lea.

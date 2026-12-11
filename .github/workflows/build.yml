@@ -36,6 +36,9 @@ jobs:
         id: v
         run: echo "name=$(grep -oP 'appVersionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
 
+      - name: Novedades de la version
+        run: awk -v v="${{ steps.v.outputs.name }}" '/^## /{p=($2==v); next} p' NOVEDADES.md > notas.md || true
+
       - uses: actions/upload-artifact@v4
         with:
           name: SixtEntregas-v${{ steps.v.outputs.name }}
@@ -46,4 +49,5 @@ jobs:
         with:
           tag_name: v${{ steps.v.outputs.name }}
           name: Sixt Entregas v${{ steps.v.outputs.name }}
+          body_path: notas.md
           files: app/build/outputs/apk/release/*.apk

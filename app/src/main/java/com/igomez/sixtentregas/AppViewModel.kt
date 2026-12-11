@@ -339,6 +339,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var bajandoVersion by mutableStateOf<Int?>(null); private set   // avance 0..100 mientras baja
     private var versionMirada = 0L
 
+    // novedades de la versión nueva: se muestran en un aviso al tocar Actualizar
+    var novedadesAviso by mutableStateOf<List<Novedad>?>(null); private set
+    var buscandoNovedades by mutableStateOf(false); private set
+    private var novedadesDe: String? = null
+    private var novedadesCache: List<Novedad> = emptyList()
+
     /** Como mucho cada 30 minutos, al actualizar la lista */
     private fun buscarVersion() {
         if (System.currentTimeMillis() - versionMirada < 30 * 60_000L) return
@@ -350,7 +356,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Botón Actualizar: primero muestra las novedades (si hay), después baja e instala */
     fun actualizarApp() {
+        val v = versionNueva ?: return
+        if (bajandoVersion != null || buscandoNovedades) return
+        if (novedadesDe == v.version) {
+            if (novedadesCache.isNotEmpty()) novedadesAviso = novedadesCache else bajarActualizacion()
+            return
+        }
+        viewModelScope.launch {
+            buscandoNovedades = true
+            val lista = Actualizador.novedades(v.version, BuildConfig.VERSION_NAME)
+            buscandoNovedades = false
+            novedadesDe = v.version
+            novedadesCache = lista
+            if (lista.isNotEmpty()) novedadesAviso = lista else bajarActualizacion()
+        }
+    }
+
+    /** "Actualizar ahora" en el aviso de novedades */
+    fun confirmarActualizacion() {
+        novedadesAviso = null
+        bajarActualizacion()
+    }
+
+    /** "Más tarde" */
+    fun cerrarNovedades() {
+        novedadesAviso = null
+    }
+
+    private fun bajarActualizacion() {
         val v = versionNueva ?: return
         if (bajandoVersion != null) return
         if (!Actualizador.puedeInstalar(ctx)) {

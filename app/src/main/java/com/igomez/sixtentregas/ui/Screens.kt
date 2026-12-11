@@ -319,11 +319,12 @@ fun ListaScreen(vm: AppViewModel) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    vm.bajandoVersion?.let { "Bajando la versión ${v.version}: $it%" } ?: "Hay una versión nueva: ${v.version}",
+                    vm.bajandoVersion?.let { "Bajando la versión ${v.version}: $it%" }
+                        ?: if (vm.buscandoNovedades) "Buscando las novedades..." else "Hay una versión nueva: ${v.version}",
                     Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Naranja
                 )
                 Button(
-                    onClick = { vm.actualizarApp() }, enabled = vm.bajandoVersion == null,
+                    onClick = { vm.actualizarApp() }, enabled = vm.bajandoVersion == null && !vm.buscandoNovedades,
                     colors = ButtonDefaults.buttonColors(containerColor = Naranja, contentColor = Color.White),
                     shape = RoundedCornerShape(10.dp)
                 ) { Text("Actualizar", fontWeight = FontWeight.SemiBold) }
@@ -384,6 +385,13 @@ fun ListaScreen(vm: AppViewModel) {
     }
 
     if (salir) SalirDialog(vm, onCerrar = { salir = false })
+
+    // novedades de la versión nueva (al tocar Actualizar)
+    vm.novedadesAviso?.let { lista ->
+        vm.versionNueva?.let { v ->
+            NovedadesDialog(v.version, lista, onActualizar = vm::confirmarActualizacion, onMasTarde = vm::cerrarNovedades)
+        }
+    }
 
     // ¿Quién sos?
     vm.pedirAuxPara?.let { c -> QuienSosDialog(vm.auxiliares, c, onElegir = vm::elegirAux, onCancelar = vm::cancelarAux) }
