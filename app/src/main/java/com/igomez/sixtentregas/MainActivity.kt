@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
         // Android 13 o más: hay que pedir permiso para mostrar la notificación de las subidas
         if (Build.VERSION.SDK_INT >= 33 && !Avisos.puede(this)) pedirAvisos.launch(Manifest.permission.POST_NOTIFICATIONS)
         VersionWorker.programar(this)   // avisa si hay versión nueva aunque la app no se abra
+        RecordatorioWorker.programar(this)   // contratos sin fotos y mensajes del panel
         revisarIntent(intent)
     }
 

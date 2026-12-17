@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 1.11.0 (build 15) - 2026-12-17
+- RecordatorioWorker cada 30 minutos pide ?a=avisos al servidor (necesita api.php nuevo):
+  - "Contrato N · MAT sin fotos" por cada contrato de la oficina que salió hace más de X minutos y no tiene fotos (ni historial de la app ni carpeta en Drive). Si son más de 3, un solo resumen. Repite cada Y minutos, solo en el horario configurado. No avisa los que se fotografiaron en este celular ni los que se están subiendo. Se borra sola cuando el contrato ya tiene fotos.
+  - Mensajes escritos en el panel (avisos.php): cada uno se muestra una sola vez.
+- Minutos, repetición y horario se configuran en el panel (Avisos).
+
 ## 1.10.0 (build 14) - 2026-12-17
 - Notificación "Hay una versión nueva: X" con las novedades (de NOVEDADES.md), una sola vez por versión. Se busca al cargar la lista y cada 3 horas en segundo plano (VersionWorker).
 - Al tocarla se abre la app con el aviso de novedades (Actualizar ahora / Más tarde).

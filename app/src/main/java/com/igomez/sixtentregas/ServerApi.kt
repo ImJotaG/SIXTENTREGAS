@@ -16,6 +16,10 @@ data class Auxiliar(val id: String, val nombre: String, val codigo: String, val 
 
 class ServerError(message: String) : Exception(message)
 
+/** Para las notificaciones: contratos que salieron sin fotos y mensajes del panel */
+data class Mensaje(val id: String, val texto: String, val por: String)
+data class AvisosServidor(val faltan: List<Contrato>, val mensajes: List<Mensaje>, val repetirMin: Int, val desde: String, val hasta: String)
+
 /** Servidor de SIXTAPPS: lee los contratos de CarFlow (la app nunca entra a CarFlow). */
 class ServerApi(private val token: suspend (force: Boolean) -> String) {
 
@@ -52,6 +56,16 @@ class ServerApi(private val token: suspend (force: Boolean) -> String) {
     /** Ya subieron las fotos de un contrato: queda en el historial y el servidor pone la nota en CarFlow */
     suspend fun nota(contrato: String, mat: String, aux: String, cantidad: Int, ofi: String, sacadas: String) {
         post("nota", "contrato" to contrato, "mat" to mat, "aux" to aux, "cantidad" to cantidad.toString(), "ofi" to ofi, "sacadas" to sacadas)
+    }
+
+    suspend fun avisos(ofi: String): AvisosServidor {
+        val j = get("avisos", "ofi" to ofi)
+        val f = j.optJSONArray("faltan")
+        val m = j.optJSONArray("mensajes")
+        return AvisosServidor(
+            (0 until (f?.length() ?: 0)).map { i -> f!!.getJSONObject(i).let { Contrato(it.getString("contrato"), it.optString("mat"), it.optString("modelo"), "", it.optString("hora"), it.optString("ofi")) } },
+            (0 until (m?.length() ?: 0)).map { i -> m!!.getJSONObject(i).let { Mensaje(it.getString("id"), it.optString("texto"), it.optString("por")) } },
+            j.optInt("repetir", 120), j.optString("desde", "07:00"), j.optString("hasta", "22:00"))
     }
 
     /** Versión publicada en el panel (null si no hay ninguna) */

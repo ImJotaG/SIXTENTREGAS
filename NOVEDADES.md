@@ -5,6 +5,10 @@ En cada versión nueva se agrega arriba una sección `## X.Y.Z` (igual que `appV
 con las mejoras en frases cortas y simples, una por línea con `- `. Sin detalles técnicos.
 Si alguien se salteó versiones, ve las mejoras de todas las que le faltan.
 
+## 1.11.0
+- Si un contrato ya salió y todavía no tiene fotos, te llega una notificación para que no te olvides.
+- La oficina puede mandarte mensajes que te llegan como notificación.
+
 ## 1.10.0
 - Cuando sale una versión nueva te llega una notificación con lo que trae. Tocala y actualizás desde ahí.
 
