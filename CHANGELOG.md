@@ -1,5 +1,10 @@
 # Historial de versiones
 
+## 1.11.1 (build 16) - 2026-12-17
+- La nota (historial del panel + "FOTOS DRIVE" en CarFlow) sale en cuanto sube la última foto del contrato.
+  Desde la 1.9.0 la nota esperaba con reintentos cada 30 s, 60 s, 90 s... y podía tardar muchos minutos en aparecer.
+  Ahora queda guardada en el teléfono y la lanza la última foto que sube (trabajo único por contrato, sin duplicados).
+
 ## 1.11.0 (build 15) - 2026-12-17
 - RecordatorioWorker cada 30 minutos pide ?a=avisos al servidor (necesita api.php nuevo):
   - "Contrato N · MAT sin fotos" por cada contrato de la oficina que salió hace más de X minutos y no tiene fotos (ni historial de la app ni carpeta en Drive). Si son más de 3, un solo resumen. Repite cada Y minutos, solo en el horario configurado. No avisa los que se fotografiaron en este celular ni los que se están subiendo. Se borra sola cuando el contrato ya tiene fotos.

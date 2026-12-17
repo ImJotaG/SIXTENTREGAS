@@ -73,14 +73,30 @@ object Subidas {
      */
     fun encolarNota(ctx: Context, contrato: String, mat: String, aux: String, cantidad: Int, ofi: String) {
         val stamp = SimpleDateFormat("dd/MM HH:mm", Locale.US).format(Date())
+        val sp = ctx.getSharedPreferences("notas_pendientes", Context.MODE_PRIVATE)
+        // si ya había una tanda de este contrato esperando, se suman las fotos
+        val antes = sp.getString(contrato, null)?.let { runCatching { org.json.JSONObject(it).optInt("cantidad") }.getOrNull() } ?: 0
+        val d = org.json.JSONObject().put("mat", mat).put("aux", aux).put("cantidad", cantidad + antes).put("ofi", ofi).put("sacadas", stamp)
+        sp.edit().putString(contrato, d.toString()).commit()
+        lanzarNota(ctx, contrato)
+    }
+
+    /** Manda la nota de ese contrato ya (si quedan fotos en la cola, espera; la última foto que sube la vuelve a lanzar) */
+    fun lanzarNota(ctx: Context, contrato: String) {
+        val raw = ctx.getSharedPreferences("notas_pendientes", Context.MODE_PRIVATE).getString(contrato, null) ?: return
+        val d = org.json.JSONObject(raw)
         val req = OneTimeWorkRequestBuilder<NotaWorker>()
-            .setInputData(workDataOf("contrato" to contrato, "mat" to mat, "aux" to aux, "cantidad" to cantidad, "ofi" to ofi, "sacadas" to stamp))
+            .setInputData(workDataOf("contrato" to contrato, "mat" to d.optString("mat"), "aux" to d.optString("aux"),
+                "cantidad" to d.optInt("cantidad"), "ofi" to d.optString("ofi"), "sacadas" to d.optString("sacadas"), "pendiente" to true))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
             .addTag("nota")
             .build()
-        WorkManager.getInstance(ctx).enqueue(req)
+        WorkManager.getInstance(ctx).enqueueUniqueWork("nota_$contrato", ExistingWorkPolicy.REPLACE, req)
     }
+
+    fun notaMandada(ctx: Context, contrato: String) =
+        ctx.getSharedPreferences("notas_pendientes", Context.MODE_PRIVATE).edit().remove(contrato).apply()
 
     /** Vuelve a poner en la cola las fotos que no se pudieron subir */
     fun reintentarFallidas(ctx: Context): Int {
@@ -140,6 +156,8 @@ class SubirFotoWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
             }
             f.delete()
             Progreso.subio(applicationContext, contrato)
+            // era la última foto del contrato: la nota (historial + CarFlow) sale ahora, sin esperar
+            if (!Subidas.quedan(applicationContext, contrato)) Subidas.lanzarNota(applicationContext, contrato)
             Result.success()
         } catch (e: SinPermiso) {
             Result.retry()
@@ -157,7 +175,9 @@ class SubirFotoWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
     private fun seguirOApartar(f: File): Result {
         if (runAttemptCount < 12) return Result.retry()
         f.renameTo(File(Subidas.dirFallidas(applicationContext), f.name))
-        Progreso.fallo(applicationContext, f.name.substringBefore("_"))
+        val c = f.name.substringBefore("_")
+        Progreso.fallo(applicationContext, c)
+        if (!Subidas.quedan(applicationContext, c)) Subidas.lanzarNota(applicationContext, c)
         return Result.success()
     }
 
@@ -175,6 +195,9 @@ class NotaWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
     override suspend fun doWork(): Result {
         val d = inputData
         val c = d.getString("contrato") ?: return Result.success()
+        // ya la mandó otra (dos fotos terminaron juntas): no se repite
+        if (d.getBoolean("pendiente", false) &&
+            applicationContext.getSharedPreferences("notas_pendientes", Context.MODE_PRIVATE).getString(c, null) == null) return Result.success()
         // la nota va cuando subieron todas las fotos del contrato (se suben varias a la vez, sin orden fijo)
         if (Subidas.quedan(applicationContext, c)) return if (runAttemptCount < 80) Result.retry() else Result.success()
         val api = ServerApi { force -> Tokens.get(applicationContext, force) ?: throw SinPermiso() }
@@ -183,8 +206,10 @@ class NotaWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
                 c, d.getString("mat") ?: "", d.getString("aux") ?: "",
                 d.getInt("cantidad", 0), d.getString("ofi") ?: "", d.getString("sacadas") ?: ""
             )
+            Subidas.notaMandada(applicationContext, c)
             Result.success()
         } catch (e: ServerError) {
+            Subidas.notaMandada(applicationContext, c)
             Result.success()   // el servidor contestó (error de datos): no tiene sentido reintentar
         } catch (e: Exception) {
             if (runAttemptCount < 15) Result.retry() else Result.success()

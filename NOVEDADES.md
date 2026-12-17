@@ -5,6 +5,9 @@ En cada versión nueva se agrega arriba una sección `## X.Y.Z` (igual que `appV
 con las mejoras en frases cortas y simples, una por línea con `- `. Sin detalles técnicos.
 Si alguien se salteó versiones, ve las mejoras de todas las que le faltan.
 
+## 1.11.1
+- Apenas termina de subir la última foto, el contrato queda marcado con fotos (antes podía tardar varios minutos).
+
 ## 1.11.0
 - Si un contrato ya salió y todavía no tiene fotos, te llega una notificación para que no te olvides.
 - La oficina puede mandarte mensajes que te llegan como notificación.
