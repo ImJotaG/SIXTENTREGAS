@@ -5,6 +5,9 @@ En cada versión nueva se agrega arriba una sección `## X.Y.Z` (igual que `appV
 con las mejoras en frases cortas y simples, una por línea con `- `. Sin detalles técnicos.
 Si alguien se salteó versiones, ve las mejoras de todas las que le faltan.
 
+## 1.10.0
+- Cuando sale una versión nueva te llega una notificación con lo que trae. Tocala y actualizás desde ahí.
+
 ## 1.9.0
 - Las fotos suben mucho más rápido: van varias a la vez y pesan la mitad, sin perder detalle.
 

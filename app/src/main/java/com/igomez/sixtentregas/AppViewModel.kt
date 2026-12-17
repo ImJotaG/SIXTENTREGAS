@@ -352,8 +352,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { server.version() }.onSuccess { v ->
                 versionNueva = v?.takeIf { Actualizador.esMasNueva(it.version, BuildConfig.VERSION_NAME) }
+                versionNueva?.let { nv -> Avisos.versionNueva(ctx, nv.version, Actualizador.novedades(nv.version, BuildConfig.VERSION_NAME)) }
+                if (versionNueva != null && abrirAvisoAlCargar) { abrirAvisoAlCargar = false; actualizarApp() }
             }
         }
+    }
+
+    /** Tocaron la notificación "Hay una versión nueva": se abre el aviso con las novedades */
+    private var abrirAvisoAlCargar = false
+    fun desdeNotificacionVersion() {
+        Avisos.sacarVersion(ctx)
+        if (versionNueva != null) actualizarApp()
+        else { abrirAvisoAlCargar = true; versionMirada = 0L; buscarVersion() }
     }
 
     /** Botón Actualizar: primero muestra las novedades (si hay), después baja e instala */

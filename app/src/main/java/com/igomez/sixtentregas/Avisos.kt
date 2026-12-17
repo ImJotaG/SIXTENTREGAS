@@ -116,4 +116,60 @@ object Avisos {
         if (puede(ctx)) runCatching { NotificationManagerCompat.from(ctx).notify(idDe(contrato), armar(ctx, contrato)) }
         if (e.terminado) Progreso.limpiar(ctx, contrato)
     }
+
+    // ---------- versión nueva ----------
+    private const val CANAL_VERSION = "version"
+    private const val ID_VERSION = 3999
+    const val EXTRA_ACTUALIZAR = "actualizar"
+
+    /** "Hay una versión nueva de Sixt Entregas" con lo que trae. Una sola vez por versión. */
+    fun versionNueva(ctx: Context, version: String, novedades: List<Novedad>) {
+        val sp = ctx.getSharedPreferences("avisos", Context.MODE_PRIVATE)
+        if (sp.getString("version_avisada", null) == version) return
+        if (!puede(ctx)) return
+        if (Build.VERSION.SDK_INT >= 26) {
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            if (nm.getNotificationChannel(CANAL_VERSION) == null)
+                nm.createNotificationChannel(NotificationChannel(CANAL_VERSION, "Versión nueva de la app", NotificationManager.IMPORTANCE_DEFAULT))
+        }
+        val cambios = novedades.flatMap { it.cambios }
+        val texto = if (cambios.isEmpty()) "Tocá para ver qué trae y actualizar." else cambios.joinToString("\n") { "• $it" }
+        val abrir = PendingIntent.getActivity(ctx, 1,
+            Intent(ctx, MainActivity::class.java).putExtra(EXTRA_ACTUALIZAR, true).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val n = NotificationCompat.Builder(ctx, CANAL_VERSION)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle("Hay una versión nueva: $version")
+            .setContentText(cambios.firstOrNull() ?: "Tocá para ver qué trae y actualizar.")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(texto))
+            .setContentIntent(abrir)
+            .setAutoCancel(true)
+            .build()
+        runCatching { NotificationManagerCompat.from(ctx).notify(ID_VERSION, n) }
+        sp.edit().putString("version_avisada", version).apply()
+    }
+
+    fun sacarVersion(ctx: Context) = runCatching { NotificationManagerCompat.from(ctx).cancel(ID_VERSION) }
+}
+
+/** Cada 3 horas se fija si hay versión nueva, aunque la app no se abra */
+class VersionWorker(ctx: Context, params: androidx.work.WorkerParameters) : androidx.work.CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): androidx.work.ListenableWorker.Result {
+        val api = ServerApi { force -> Tokens.get(applicationContext, force) ?: throw SinPermiso() }
+        runCatching {
+            val v = api.version() ?: return androidx.work.ListenableWorker.Result.success()
+            if (Actualizador.esMasNueva(v.version, BuildConfig.VERSION_NAME))
+                Avisos.versionNueva(applicationContext, v.version, Actualizador.novedades(v.version, BuildConfig.VERSION_NAME))
+        }
+        return androidx.work.ListenableWorker.Result.success()
+    }
+
+    companion object {
+        fun programar(ctx: Context) {
+            val req = androidx.work.PeriodicWorkRequestBuilder<VersionWorker>(3, java.util.concurrent.TimeUnit.HOURS)
+                .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
+                .build()
+            androidx.work.WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("version", androidx.work.ExistingPeriodicWorkPolicy.KEEP, req)
+        }
+    }
 }

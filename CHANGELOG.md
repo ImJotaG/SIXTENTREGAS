@@ -1,5 +1,9 @@
 # Historial de versiones
 
+## 1.10.0 (build 14) - 2026-12-17
+- Notificación "Hay una versión nueva: X" con las novedades (de NOVEDADES.md), una sola vez por versión. Se busca al cargar la lista y cada 3 horas en segundo plano (VersionWorker).
+- Al tocarla se abre la app con el aviso de novedades (Actualizar ahora / Más tarde).
+
 ## 1.9.0 (build 13) - 2026-12-17
 - Subida más rápida (había celulares que tardaban 40 minutos):
   - Cada foto es un trabajo aparte y suben hasta 3 a la vez (antes, una fila de a una, con espera entre cada una).

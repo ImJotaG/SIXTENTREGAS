@@ -31,6 +31,21 @@ class MainActivity : ComponentActivity() {
         ContextCompat.registerReceiver(this, pantallaOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
         // Android 13 o más: hay que pedir permiso para mostrar la notificación de las subidas
         if (Build.VERSION.SDK_INT >= 33 && !Avisos.puede(this)) pedirAvisos.launch(Manifest.permission.POST_NOTIFICATIONS)
+        VersionWorker.programar(this)   // avisa si hay versión nueva aunque la app no se abra
+        revisarIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        revisarIntent(intent)
+    }
+
+    /** Si vino de la notificación "Hay una versión nueva", abre el aviso con las novedades */
+    private fun revisarIntent(i: Intent?) {
+        if (i?.getBooleanExtra(Avisos.EXTRA_ACTUALIZAR, false) == true) {
+            i.removeExtra(Avisos.EXTRA_ACTUALIZAR)
+            vm.desdeNotificacionVersion()
+        }
     }
 
     private val pedirAvisos = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
