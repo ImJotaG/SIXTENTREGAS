@@ -11,6 +11,9 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.activity.result.contract.ActivityResultContracts
+import android.Manifest
+import android.os.Build
 import androidx.core.content.ContextCompat
 import com.igomez.sixtentregas.ui.AppRoot
 import com.igomez.sixtentregas.ui.AppTheme
@@ -26,7 +29,11 @@ class MainActivity : ComponentActivity() {
         )
         setContent { AppTheme { AppRoot(vm, this) } }
         ContextCompat.registerReceiver(this, pantallaOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
+        // Android 13 o más: hay que pedir permiso para mostrar la notificación de las subidas
+        if (Build.VERSION.SDK_INT >= 33 && !Avisos.puede(this)) pedirAvisos.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
+
+    private val pedirAvisos = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     /** Cada vez que se bloquea el celular se vuelve a pedir "¿Quién sos?" */
     private val pantallaOff = object : BroadcastReceiver() {

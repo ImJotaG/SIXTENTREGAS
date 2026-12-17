@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 1.8.0 (build 12) - 2026-12-17
+- Notificación de progreso por contrato ("Subiendo fotos · Contrato N · MAT · x de y (z%)"), y al final "Fotos subidas" o "faltan fotos" si alguna quedó apartada. La primera vez pide permiso de notificaciones (Android 13+).
+- Las subidas son trabajo urgente de WorkManager (arrancan enseguida aunque la app esté cerrada); en Android viejos corre como servicio "sincronizar datos" con esa notificación.
+- Carpeta del contrato: si no existe "53123" pero existe "RA 53123" / "RA53123" / "ra 53123", se sube ahí en vez de crear otra.
+- Los contratos abiertos hoy con salida mañana aparecen en la lista (necesita el carflow.php nuevo del servidor).
+
 ## 1.7.0 (build 11) - 2026-12-11
 - Al tocar Actualizar aparece el aviso "Novedades" con las mejoras de la versión nueva (Actualizar ahora / Más tarde).
   El texto sale de NOVEDADES.md del repositorio; si no hay internet o no hay texto, actualiza como antes.

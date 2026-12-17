@@ -8,6 +8,10 @@ import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.ForegroundInfo
+import android.content.pm.ServiceInfo
+import android.os.Build
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -43,6 +47,7 @@ object Subidas {
         val f = File(dir(ctx), nombre)
         f.writeBytes(bytes)
         foto.path?.let { File(it).delete() }   // la original de la cámara ya no hace falta
+        Progreso.sumar(ctx, contrato, limpio(mat, ""))
         encolar(ctx, f, contrato)
         nombre
     }
@@ -53,6 +58,7 @@ object Subidas {
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 20, TimeUnit.SECONDS)
             .addTag(TAG).addTag(tagContrato(contrato))
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)   // arranca enseguida aunque la app esté cerrada
             .build()
         // todas en una sola fila: se suben de a una, en orden
         WorkManager.getInstance(ctx).enqueueUniqueWork(COLA, ExistingWorkPolicy.APPEND_OR_REPLACE, req)
@@ -78,7 +84,11 @@ object Subidas {
         val fs = dirFallidas(ctx).listFiles()?.filter { it.name.endsWith(".jpg") } ?: return 0
         fs.forEach { f ->
             val destino = File(dir(ctx), f.name)
-            if (f.renameTo(destino)) encolar(ctx, destino, f.name.substringBefore("_"))
+            if (f.renameTo(destino)) {
+                val c = f.name.substringBefore("_")
+                Progreso.reintento(ctx, c, f.name.split("_").getOrNull(1) ?: "")
+                encolar(ctx, destino, c)
+            }
         }
         return fs.size
     }
@@ -117,6 +127,7 @@ class SubirFotoWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
                 drive.uploadJpeg(carpeta, f.name, f.readBytes())
             }
             f.delete()
+            Progreso.subio(applicationContext, contrato)
             Result.success()
         } catch (e: SinPermiso) {
             Result.retry()
@@ -134,7 +145,16 @@ class SubirFotoWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
     private fun seguirOApartar(f: File): Result {
         if (runAttemptCount < 12) return Result.retry()
         f.renameTo(File(Subidas.dirFallidas(applicationContext), f.name))
+        Progreso.fallo(applicationContext, f.name.substringBefore("_"))
         return Result.success()
+    }
+
+    /** En Android viejos el trabajo "urgente" corre como servicio y necesita mostrar la notificación */
+    override suspend fun getForegroundInfo(): ForegroundInfo {
+        val c = inputData.getString("contrato") ?: ""
+        val n = Avisos.armar(applicationContext, c)
+        return if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(Avisos.idDe(c), n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+               else ForegroundInfo(Avisos.idDe(c), n)
     }
 }
 

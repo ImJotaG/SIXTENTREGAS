@@ -5,6 +5,12 @@ En cada versión nueva se agrega arriba una sección `## X.Y.Z` (igual que `appV
 con las mejoras en frases cortas y simples, una por línea con `- `. Sin detalles técnicos.
 Si alguien se salteó versiones, ve las mejoras de todas las que le faltan.
 
+## 1.8.0
+- Las fotos se siguen subiendo aunque cierres la app o bloquees el celular.
+- Arriba, en las notificaciones, ves cuánto falta: "Subiendo fotos · Contrato 53123 · ABC1234 · 3 de 10 (30%)".
+- Los contratos que se abren hoy y salen mañana ya aparecen en la lista.
+- Si un compañero ya creó la carpeta del contrato a mano (por ejemplo "RA 53123"), las fotos van a esa misma carpeta.
+
 ## 1.7.0
 - Al tocar Actualizar ahora ves qué trae de nuevo cada versión antes de instalarla.
 

@@ -86,7 +86,18 @@ class DriveApi(private val token: suspend (force: Boolean) -> String) {
 
     /** Carpeta del contrato dentro de la raíz: si no existe la crea */
     suspend fun findOrCreate(driveId: String, parentId: String, name: String): DriveItem =
-        findFolder(driveId, parentId, name) ?: createFolder(name, parentId)
+        findFolder(driveId, parentId, name) ?: findParecida(driveId, parentId, name) ?: createFolder(name, parentId)
+
+    /** Los que suben a mano a veces crean "RA 53123", "ra 53123" o "RA53123": si existe, se usa esa carpeta */
+    private suspend fun findParecida(driveId: String, parentId: String, numero: String): DriveItem? {
+        if (!numero.all { it.isDigit() }) return null
+        val rx = Regex("^\\s*RA\\s*[-_.]?\\s*0*$numero\\s*$", RegexOption.IGNORE_CASE)
+        for (t in listOf(numero, "RA$numero")) {
+            val q = "name contains '$t' and '$parentId' in parents and mimeType='$folderMime' and trashed=false"
+            queryFolders(driveId, q, 20).firstOrNull { rx.matches(it.name) }?.let { return it }
+        }
+        return null
+    }
 
     suspend fun uploadJpeg(parentId: String, name: String, bytes: ByteArray): String {
         val url = "https://www.googleapis.com/upload/drive/v3/files".toHttpUrl().newBuilder()
