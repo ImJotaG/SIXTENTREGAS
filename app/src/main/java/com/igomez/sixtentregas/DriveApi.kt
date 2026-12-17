@@ -18,14 +18,18 @@ data class DriveItem(val id: String, val name: String)
 
 class DriveException(val code: Int, message: String) : Exception(message)
 
+/** Una sola conexión para toda la app: no se vuelve a conectar con Google en cada foto */
+private val compartido: OkHttpClient = OkHttpClient.Builder()
+    .connectTimeout(20, TimeUnit.SECONDS)
+    .readTimeout(120, TimeUnit.SECONDS)
+    .writeTimeout(300, TimeUnit.SECONDS)   // con señal floja una foto puede tardar; antes cortaba a los 2 minutos y empezaba de nuevo
+    .retryOnConnectionFailure(true)
+    .build()
+
 /** Llamadas REST a Google Drive v3, siempre con soporte de unidades compartidas. */
 class DriveApi(private val token: suspend (force: Boolean) -> String) {
 
-    private val http = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(120, TimeUnit.SECONDS)
-        .writeTimeout(120, TimeUnit.SECONDS)
-        .build()
+    private val http get() = compartido
 
     private val base = "https://www.googleapis.com/drive/v3"
     private val folderMime = "application/vnd.google-apps.folder"

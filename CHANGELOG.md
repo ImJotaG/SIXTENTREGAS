@@ -1,5 +1,13 @@
 # Historial de versiones
 
+## 1.9.0 (build 13) - 2026-12-17
+- Subida más rápida (había celulares que tardaban 40 minutos):
+  - Cada foto es un trabajo aparte y suben hasta 3 a la vez (antes, una fila de a una, con espera entre cada una).
+  - Fotos de 2560 px y JPEG 88% (~700 KB) en vez de 3264 px / 92% (~1,5 MB).
+  - Una sola conexión con Google para toda la app (antes una nueva por foto).
+  - Si una foto falla, reintenta a los 15 s, 30 s, 45 s... (antes el doble cada vez) y se le da 5 minutos para subir (antes 2).
+- La nota del contrato (historial + "FOTOS DRIVE" en CarFlow) espera a que no queden fotos de ese contrato en la cola.
+
 ## 1.8.0 (build 12) - 2026-12-17
 - Notificación de progreso por contrato ("Subiendo fotos · Contrato N · MAT · x de y (z%)"), y al final "Fotos subidas" o "faltan fotos" si alguna quedó apartada. La primera vez pide permiso de notificaciones (Android 13+).
 - Las subidas son trabajo urgente de WorkManager (arrancan enseguida aunque la app esté cerrada); en Android viejos corre como servicio "sincronizar datos" con esa notificación.

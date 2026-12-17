@@ -17,6 +17,8 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -27,7 +29,8 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
- * Cola de fotos: cada foto se achica, se guarda en el teléfono y se sube sola, una por una, en segundo plano.
+ * Cola de fotos: cada foto se achica, se guarda en el teléfono y se sube sola en segundo plano,
+ * varias a la vez (antes era de a una y tardaba mucho con señal floja).
  * Si no hay señal o se cierra la app, queda esperando y sigue cuando puede (WorkManager).
  */
 object Subidas {
@@ -56,27 +59,27 @@ object Subidas {
         val req = OneTimeWorkRequestBuilder<SubirFotoWorker>()
             .setInputData(workDataOf("archivo" to f.absolutePath, "contrato" to contrato))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 20, TimeUnit.SECONDS)
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 15, TimeUnit.SECONDS)   // si falla, reintenta pronto (antes esperaba cada vez el doble)
             .addTag(TAG).addTag(tagContrato(contrato))
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)   // arranca enseguida aunque la app esté cerrada
             .build()
-        // todas en una sola fila: se suben de a una, en orden
-        WorkManager.getInstance(ctx).enqueueUniqueWork(COLA, ExistingWorkPolicy.APPEND_OR_REPLACE, req)
+        // cada foto es un trabajo aparte: Android sube varias a la vez
+        WorkManager.getInstance(ctx).enqueue(req)
     }
 
     /**
-     * Al terminar: se pone al final de la fila, así corre cuando ya subieron todas las fotos de antes.
-     * Avisa al servidor (historial + nota "FOTOS DRIVE" en CarFlow).
+     * Al terminar: avisa al servidor (historial + nota "FOTOS DRIVE" en CarFlow)
+     * cuando ya no quedan fotos de ese contrato en la cola.
      */
     fun encolarNota(ctx: Context, contrato: String, mat: String, aux: String, cantidad: Int, ofi: String) {
         val stamp = SimpleDateFormat("dd/MM HH:mm", Locale.US).format(Date())
         val req = OneTimeWorkRequestBuilder<NotaWorker>()
             .setInputData(workDataOf("contrato" to contrato, "mat" to mat, "aux" to aux, "cantidad" to cantidad, "ofi" to ofi, "sacadas" to stamp))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
             .addTag("nota")
             .build()
-        WorkManager.getInstance(ctx).enqueueUniqueWork(COLA, ExistingWorkPolicy.APPEND_OR_REPLACE, req)
+        WorkManager.getInstance(ctx).enqueue(req)
     }
 
     /** Vuelve a poner en la cola las fotos que no se pudieron subir */
@@ -93,7 +96,13 @@ object Subidas {
         return fs.size
     }
 
+    /** ¿Quedan fotos de ese contrato sin subir? */
+    fun quedan(ctx: Context, contrato: String): Boolean = dir(ctx).listFiles()?.any { it.name.startsWith("${contrato}_") } == true
+
     fun cantidadFallidas(ctx: Context): Int = dirFallidas(ctx).listFiles()?.count { it.name.endsWith(".jpg") } ?: 0
+
+    /** Cuántas fotos se suben a la vez: con más, en señal floja se pisan y tardan más */
+    val cupo = Semaphore(3)
 
     /** Una carpeta por contrato: se busca o crea de a una (dos fotos a la vez no crean dos carpetas) */
     private val carpetaLock = Mutex()
@@ -118,13 +127,16 @@ class SubirFotoWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
         val drive = DriveApi { force -> Tokens.get(applicationContext, force) ?: throw SinPermiso() }
         return try {
             var carpeta = Subidas.carpeta(applicationContext, drive, contrato)
-            try {
-                drive.uploadJpeg(carpeta, f.name, f.readBytes())
-            } catch (e: DriveException) {
-                if (e.code != 404) throw e
-                // la carpeta guardada ya no existe (la borraron): se busca o crea de nuevo
-                carpeta = Subidas.carpeta(applicationContext, drive, contrato, forzar = true)
-                drive.uploadJpeg(carpeta, f.name, f.readBytes())
+            Subidas.cupo.withPermit {
+                if (!f.exists()) return Result.success()
+                try {
+                    drive.uploadJpeg(carpeta, f.name, f.readBytes())
+                } catch (e: DriveException) {
+                    if (e.code != 404) throw e
+                    // la carpeta guardada ya no existe (la borraron): se busca o crea de nuevo
+                    carpeta = Subidas.carpeta(applicationContext, drive, contrato, forzar = true)
+                    drive.uploadJpeg(carpeta, f.name, f.readBytes())
+                }
             }
             f.delete()
             Progreso.subio(applicationContext, contrato)
@@ -162,10 +174,13 @@ class SubirFotoWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
 class NotaWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val d = inputData
+        val c = d.getString("contrato") ?: return Result.success()
+        // la nota va cuando subieron todas las fotos del contrato (se suben varias a la vez, sin orden fijo)
+        if (Subidas.quedan(applicationContext, c)) return if (runAttemptCount < 80) Result.retry() else Result.success()
         val api = ServerApi { force -> Tokens.get(applicationContext, force) ?: throw SinPermiso() }
         return try {
             api.nota(
-                d.getString("contrato") ?: return Result.success(), d.getString("mat") ?: "", d.getString("aux") ?: "",
+                c, d.getString("mat") ?: "", d.getString("aux") ?: "",
                 d.getInt("cantidad", 0), d.getString("ofi") ?: "", d.getString("sacadas") ?: ""
             )
             Result.success()

@@ -5,6 +5,9 @@ En cada versión nueva se agrega arriba una sección `## X.Y.Z` (igual que `appV
 con las mejoras en frases cortas y simples, una por línea con `- `. Sin detalles técnicos.
 Si alguien se salteó versiones, ve las mejoras de todas las que le faltan.
 
+## 1.9.0
+- Las fotos suben mucho más rápido: van varias a la vez y pesan la mitad, sin perder detalle.
+
 ## 1.8.0
 - Las fotos se siguen subiendo aunque cierres la app o bloquees el celular.
 - Arriba, en las notificaciones, ves cuánto falta: "Subiendo fotos · Contrato 53123 · ABC1234 · 3 de 10 (30%)".
