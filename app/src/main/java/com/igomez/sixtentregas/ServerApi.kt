@@ -68,6 +68,9 @@ class ServerApi(private val token: suspend (force: Boolean) -> String) {
             j.optInt("repetir", 120), j.optString("desde", "07:00"), j.optString("hasta", "22:00"))
     }
 
+    /** Teléfono del cliente del contrato (como está en CarFlow, puede venir vacío) */
+    suspend fun telefono(contrato: String): String = get("telefono", "contrato" to contrato).optString("tel")
+
     /** Versión publicada en el panel (null si no hay ninguna) */
     suspend fun version(): VersionNueva? {
         val j = get("version")

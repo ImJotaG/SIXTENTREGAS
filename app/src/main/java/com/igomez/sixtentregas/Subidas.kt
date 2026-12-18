@@ -154,7 +154,7 @@ class SubirFotoWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
                     drive.uploadJpeg(carpeta, f.name, f.readBytes())
                 }
             }
-            f.delete()
+            Compartir.guardarSubida(applicationContext, f, contrato)   // queda hasta mañana para mandarla por WhatsApp
             Progreso.subio(applicationContext, contrato)
             // era la última foto del contrato: la nota (historial + CarFlow) sale ahora, sin esperar
             if (!Subidas.quedan(applicationContext, contrato)) Subidas.lanzarNota(applicationContext, contrato)

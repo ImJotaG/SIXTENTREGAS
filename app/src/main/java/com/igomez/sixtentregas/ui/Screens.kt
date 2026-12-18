@@ -85,6 +85,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.igomez.sixtentregas.AppViewModel
+import com.igomez.sixtentregas.Compartir
 import com.igomez.sixtentregas.BuildConfig
 import com.igomez.sixtentregas.Auxiliar
 import com.igomez.sixtentregas.Avance
@@ -369,7 +370,9 @@ fun ListaScreen(vm: AppViewModel) {
                 )
             }
             items(lista, key = { it.contrato }) { c ->
-                FilaContrato(c, vm.avance[c.contrato], c.contrato in vm.conCarpeta, varias = vm.prefs.oficina?.contains(',') == true) { elegido = c }
+                FilaContrato(c, vm.avance[c.contrato], c.contrato in vm.conCarpeta, varias = vm.prefs.oficina?.contains(',') == true,
+                    whatsapp = if (c.contrato in vm.fotosLocales) ({ vm.mandarWhatsapp(c) }) else null,
+                    preparando = vm.whatsappDe == c.contrato) { elegido = c }
             }
             val subidos = vm.cantidadSubidos()
             if (subidos > 0 && vm.filtro.isBlank()) item {
@@ -391,6 +394,36 @@ fun ListaScreen(vm: AppViewModel) {
         vm.versionNueva?.let { v ->
             NovedadesDialog(v.version, lista, onActualizar = vm::confirmarActualizacion, onMasTarde = vm::cerrarNovedades)
         }
+    }
+
+    // terminó de sacar fotos: ¿se las mandás al cliente?
+    vm.ofrecerWhatsapp?.let { c ->
+        AlertDialog(
+            onDismissRequest = { vm.ofrecerWhatsapp = null },
+            containerColor = Color.White,
+            title = { Text("¿Le mandás las fotos al cliente?", fontWeight = FontWeight.Bold) },
+            text = { Text("Se abre WhatsApp en el chat del teléfono que figura en el contrato ${c.contrato}, con las fotos de ${c.mat} ya cargadas. Solo tenés que tocar enviar.", color = Gris) },
+            confirmButton = {
+                Button(onClick = { vm.ofrecerWhatsapp = null; vm.mandarWhatsapp(c) }, shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = VerdeWa)) { Text("Mandar por WhatsApp", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { vm.ofrecerWhatsapp = null }) { Text("Ahora no") } }
+        )
+    }
+
+    // tiene WhatsApp y WhatsApp Business: cuál usar (se acuerda)
+    vm.elegirWhatsappPara?.let { c ->
+        AlertDialog(
+            onDismissRequest = vm::cancelarElegirWhatsapp,
+            containerColor = Color.White,
+            title = { Text("¿Con cuál WhatsApp?", fontWeight = FontWeight.Bold) },
+            text = { Text("Este celular tiene los dos. La app se acuerda de lo que elijas.", color = Gris) },
+            confirmButton = {
+                Button(onClick = { vm.mandarWhatsapp(c, Compartir.WA_BUSINESS) }, shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = VerdeWa)) { Text("WhatsApp Business", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { vm.mandarWhatsapp(c, Compartir.WA) }) { Text("WhatsApp") } }
+        )
     }
 
     // ¿Quién sos?
@@ -421,8 +454,11 @@ fun ListaScreen(vm: AppViewModel) {
     }
 }
 
+private val VerdeWa = Color(0xFF1FA855)
+
 @Composable
-private fun FilaContrato(c: Contrato, avance: Avance?, tieneCarpeta: Boolean, varias: Boolean = false, onClick: () -> Unit) {
+private fun FilaContrato(c: Contrato, avance: Avance?, tieneCarpeta: Boolean, varias: Boolean = false,
+                         whatsapp: (() -> Unit)? = null, preparando: Boolean = false, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(18.dp)).border(1.5.dp, Linea, RoundedCornerShape(18.dp))
@@ -441,6 +477,15 @@ private fun FilaContrato(c: Contrato, avance: Avance?, tieneCarpeta: Boolean, va
                 if (avance.pendientes > 0) "Subiendo ${avance.pendientes} foto(s)" else "${avance.subidas} foto(s) subidas",
                 fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (avance.pendientes > 0) Naranja else Verde
             )
+        }
+        // mandar las fotos al cliente
+        if (whatsapp != null) Box(
+            Modifier.clip(RoundedCornerShape(12.dp)).background(VerdeWa).clickable(enabled = !preparando, onClick = whatsapp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (preparando) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+            else Text("WhatsApp", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

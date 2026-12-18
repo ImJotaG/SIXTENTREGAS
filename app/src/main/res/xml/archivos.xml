@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- carpeta donde se baja el APK de la actualización -->
+<!-- carpeta donde se baja el APK de la actualización, y fotos que se mandan al cliente por WhatsApp -->
 <paths>
     <cache-path name="actualizacion" path="actualizacion/" />
+    <files-path name="enviadas" path="enviadas/" />
+    <files-path name="cola" path="cola/" />
+    <files-path name="fallidas" path="fallidas/" />
 </paths>

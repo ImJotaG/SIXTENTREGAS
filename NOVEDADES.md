@@ -5,6 +5,10 @@ En cada versión nueva se agrega arriba una sección `## X.Y.Z` (igual que `appV
 con las mejoras en frases cortas y simples, una por línea con `- `. Sin detalles técnicos.
 Si alguien se salteó versiones, ve las mejoras de todas las que le faltan.
 
+## 1.12.0
+- Botón verde WhatsApp: le manda las fotos al cliente, al teléfono que está en el contrato. Solo tocás enviar.
+- Al terminar de sacar las fotos, la app te pregunta si se las mandás al cliente.
+
 ## 1.11.1
 - Apenas termina de subir la última foto, el contrato queda marcado con fotos (antes podía tardar varios minutos).
 

@@ -1,5 +1,13 @@
 # Historial de versiones
 
+## 1.12.0 (build 17) - 2026-12-18
+- Mandar las fotos al cliente por WhatsApp:
+  - El servidor lee el teléfono del contrato (Ver Contrato > Conductores, ida y vuelta a Reserva; solo lectura, sale con Salir) con ?a=telefono (necesita carflow.php y api.php nuevos).
+  - Número: +código tal cual, 00..., 598..., 09XXXXXXX / 9XXXXXXX uruguayos -> 598. Se copia al portapapeles.
+  - Abre WhatsApp (o Business; si están los dos pregunta una vez y se acuerda) con las fotos adjuntas en el chat del número (extra "jid"). Sin número: WhatsApp pide elegir el chat.
+  - Las fotos subidas quedan en el celular 36 horas (filesDir/enviadas/<contrato>) en vez de borrarse.
+  - Botón verde en la fila del contrato y pregunta al terminar las fotos.
+
 ## 1.11.1 (build 16) - 2026-12-17
 - La nota (historial del panel + "FOTOS DRIVE" en CarFlow) sale en cuanto sube la última foto del contrato.
   Desde la 1.9.0 la nota esperaba con reintentos cada 30 s, 60 s, 90 s... y podía tardar muchos minutos en aparecer.

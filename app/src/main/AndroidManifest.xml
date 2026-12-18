@@ -9,6 +9,12 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- notificación con el porcentaje de fotos subidas, y la subida sigue aunque se cierre la app -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- para saber si está WhatsApp o WhatsApp Business (mandar las fotos al cliente) -->
+    <queries>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+    </queries>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />

@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -291,12 +292,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 guardarLista(contratos, actualizadoA!!)
                 cargarAuxiliares(ofi)
                 revisarCarpetas()
+                refrescarFotosLocales()
                 buscarVersion()
             } catch (e: Exception) {
                 // sin señal: se usa la última lista de hoy que se guardó
                 val (vieja, hora) = leerLista()
                 if (vieja != null && (contratos.isEmpty() || listaVieja != null || !silencioso)) {
                     if (contratos.isEmpty()) contratos = vieja
+                    refrescarFotosLocales()
                     listaVieja = hora
                     errorLista = null
                 } else if (!silencioso || contratos.isEmpty()) errorLista = errorText(e)
@@ -365,6 +368,50 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (versionNueva != null) actualizarApp()
         else { abrirAvisoAlCargar = true; versionMirada = 0L; buscarVersion() }
     }
+
+    // ---------- mandar las fotos al cliente por WhatsApp ----------
+    var whatsappDe by mutableStateOf<String?>(null); private set           // contrato que se está preparando
+    var elegirWhatsappPara by mutableStateOf<Contrato?>(null); private set  // tiene los dos WhatsApp: cuál usar
+    var fotosLocales by mutableStateOf<Set<String>>(emptySet()); private set
+
+    /** Contratos que tienen fotos en el celular (para mostrar el botón de WhatsApp) */
+    fun refrescarFotosLocales() {
+        viewModelScope.launch(Dispatchers.IO) {
+            Compartir.limpiar(ctx)
+            val s = contratos.map { it.contrato }.filter { Compartir.hayFotos(ctx, it) }.toSet()
+            withContext(Dispatchers.Main) { fotosLocales = s }
+        }
+    }
+
+    fun mandarWhatsapp(c: Contrato, paquete: String? = null) {
+        if (whatsappDe != null) return
+        val hay = Compartir.instalados(ctx)
+        if (hay.isEmpty()) { message = "Este celular no tiene WhatsApp"; return }
+        val pkg = paquete ?: prefs.whatsapp?.takeIf { it in hay } ?: if (hay.size == 1) hay[0] else { elegirWhatsappPara = c; return }
+        elegirWhatsappPara = null
+        if (paquete != null) prefs.whatsapp = paquete
+        val fotos = Compartir.fotos(ctx, c.contrato)
+        if (fotos.isEmpty()) { message = "Las fotos de este contrato ya no están en el celular"; return }
+        whatsappDe = c.contrato
+        viewModelScope.launch {
+            val tel = runCatching { withTimeout(60_000) { server.telefono(c.contrato) } }.getOrDefault("")
+            val num = Compartir.numero(tel)
+            if (num != null) Compartir.copiar(ctx, "+$num")
+            val texto = "Fotos de la entrega del vehículo ${c.mat} (contrato ${c.contrato}). Sixt Uruguay."
+            val ok = Compartir.mandar(ctx, pkg, fotos, num, texto)
+            whatsappDe = null
+            message = when {
+                !ok -> "No se pudo abrir WhatsApp"
+                num == null -> "El contrato no tiene teléfono: elegí el chat del cliente en WhatsApp"
+                else -> null
+            }
+        }
+    }
+
+    fun cancelarElegirWhatsapp() { elegirWhatsappPara = null }
+
+    // al terminar de sacar las fotos se ofrece mandarlas
+    var ofrecerWhatsapp by mutableStateOf<Contrato?>(null)
 
     /** Botón Actualizar: primero muestra las novedades (si hay), después baja e instala */
     fun actualizarApp() {
@@ -515,6 +562,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // corre cuando terminan de subir todas: historial + nota en CarFlow
             Subidas.encolarNota(ctx, c.contrato, c.mat, prefs.auxId ?: "", n, c.ofi.ifBlank { prefs.oficina?.substringBefore(',') ?: "" })
             conCarpeta = conCarpeta + c.contrato
+            fotosLocales = fotosLocales + c.contrato
+            if (Compartir.instalados(ctx).isNotEmpty()) ofrecerWhatsapp = c   // "¿Le mandás las fotos al cliente?"
             prefs.auxDesde = System.currentTimeMillis()
         }
         if (pedirDeNuevo) { pedirDeNuevo = false; prefs.auxId = null; prefs.auxDesde = 0L; auxCambio++ }

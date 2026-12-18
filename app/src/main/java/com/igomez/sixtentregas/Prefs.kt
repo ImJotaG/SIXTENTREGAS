@@ -32,6 +32,10 @@ class Prefs(context: Context) {
     // última lista de contratos y auxiliares (para usar sin señal)
     var listaGuardada: String?
         get() = str("lista"); set(v) = put("lista", v)
+    // WhatsApp elegido para mandar las fotos (si el celular tiene los dos)
+    var whatsapp: String?
+        get() = str("whatsapp"); set(v) = put("whatsapp", v)
+
     var conCarpeta: String?
         get() = str("conCarpeta"); set(v) = put("conCarpeta", v)
     var auxiliaresGuardados: String?
