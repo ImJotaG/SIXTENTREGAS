@@ -22,6 +22,7 @@ object Compartir {
 
     /** Ya subió: se guarda para poder mandarla por WhatsApp (si no se puede mover, se borra como antes) */
     fun guardarSubida(ctx: Context, f: File, contrato: String) {
+        if (Subidas.esTaller(f.name)) { f.delete(); return }   // las de ingreso a taller no se mandan al cliente
         if (!f.renameTo(File(dirEnviadas(ctx, contrato), f.name))) f.delete()
     }
 
@@ -40,7 +41,7 @@ object Compartir {
         val subidas = File(File(ctx.filesDir, "enviadas"), contrato).listFiles()?.toList() ?: emptyList()
         val cola = File(ctx.filesDir, "cola").listFiles()?.filter { it.name.startsWith(pre) } ?: emptyList()
         val fallidas = Subidas.dirFallidas(ctx).listFiles()?.filter { it.name.startsWith(pre) } ?: emptyList()
-        return (subidas + cola + fallidas).filter { it.name.endsWith(".jpg") }.sortedBy { it.name }
+        return (subidas + cola + fallidas).filter { it.name.endsWith(".jpg") && !Subidas.esTaller(it.name) }.sortedBy { it.name }
     }
 
     fun hayFotos(ctx: Context, contrato: String) = fotos(ctx, contrato).isNotEmpty()

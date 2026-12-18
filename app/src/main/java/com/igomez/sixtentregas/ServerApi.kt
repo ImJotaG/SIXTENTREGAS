@@ -11,7 +11,8 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 data class Oficina(val sigla: String, val nombre: String)
-data class Contrato(val contrato: String, val mat: String, val modelo: String, val cliente: String, val hora: String, val ofi: String = "")
+/** taller: nombre de la subcarpeta si son fotos de "Ingreso a taller" (vacío = fotos de entrega) */
+data class Contrato(val contrato: String, val mat: String, val modelo: String, val cliente: String, val hora: String, val ofi: String = "", val taller: String = "")
 data class Auxiliar(val id: String, val nombre: String, val codigo: String, val hash: String)
 
 class ServerError(message: String) : Exception(message)
@@ -54,8 +55,16 @@ class ServerApi(private val token: suspend (force: Boolean) -> String) {
     }
 
     /** Ya subieron las fotos de un contrato: queda en el historial y el servidor pone la nota en CarFlow */
-    suspend fun nota(contrato: String, mat: String, aux: String, cantidad: Int, ofi: String, sacadas: String) {
-        post("nota", "contrato" to contrato, "mat" to mat, "aux" to aux, "cantidad" to cantidad.toString(), "ofi" to ofi, "sacadas" to sacadas)
+    suspend fun nota(contrato: String, mat: String, aux: String, cantidad: Int, ofi: String, sacadas: String, tipo: String = "") {
+        post("nota", "contrato" to contrato, "mat" to mat, "aux" to aux, "cantidad" to cantidad.toString(), "ofi" to ofi, "sacadas" to sacadas, "tipo" to tipo)
+    }
+
+    /** Ingreso a taller: contratos abiertos de esa matrícula (el más nuevo primero) */
+    suspend fun buscarMatricula(mat: String): List<Contrato> {
+        val arr = get("buscar", "mat" to mat).optJSONArray("contratos") ?: return emptyList()
+        return (0 until arr.length()).map { i ->
+            arr.getJSONObject(i).let { Contrato(it.getString("contrato"), it.optString("mat"), it.optString("modelo"), it.optString("cliente"), it.optString("salida"), it.optString("ofi")) }
+        }
     }
 
     suspend fun avisos(ofi: String): AvisosServidor {

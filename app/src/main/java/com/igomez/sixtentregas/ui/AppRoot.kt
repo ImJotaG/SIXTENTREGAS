@@ -63,11 +63,19 @@ fun AppRoot(vm: AppViewModel, activity: Activity) {
                 Screen.PickOficina -> OficinaScreen(vm)
                 Screen.Lista -> ListaScreen(vm)
                 Screen.Manual -> ManualScreen(vm)
+                Screen.Taller -> TallerScreen(vm)
                 is Screen.Camara -> CameraScreen(
-                    s.c, vm.fotosSesion, vm.avance[s.c.contrato],
+                    vm.contratoCamara(s.c), vm.fotosSesion, vm.avance[s.c.contrato],
                     onPhoto = { vm.nuevaFoto(s.c, it) }, onTerminar = { vm.terminarFotos(s.c) }
                 )
                 Screen.Credits -> CreditsScreen(onBack = vm::closeCredits)
+            }
+        }
+        if (vm.tallerPedirNumero) NumeroTallerDialog(vm)
+        if (vm.tallerTerminando) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+            androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                androidx.compose.material3.CircularProgressIndicator(color = Color.White)
+                androidx.compose.material3.Text("Buscando el contrato en CarFlow…", color = Color.White, modifier = Modifier.padding(top = 14.dp))
             }
         }
         // sin internet en pantallas sin aviso propio (al arrancar como pantalla de inicio sin WiFi)

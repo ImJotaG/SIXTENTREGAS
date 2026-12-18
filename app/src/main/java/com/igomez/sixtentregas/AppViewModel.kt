@@ -42,6 +42,7 @@ sealed interface Screen {
     data object PickOficina : Screen         // oficina fija del celular
     data object Lista : Screen               // contratos que salieron hoy
     data object Manual : Screen              // número de contrato a mano (si no aparece en la lista)
+    data object Taller : Screen              // ingreso a taller: matrícula (solo CarONE, en prueba)
     data class Camara(val c: Contrato) : Screen
     data object Credits : Screen
 }
@@ -330,6 +331,123 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun abrirManual() { detenerAuto(); screen = Screen.Manual }
 
+    // =============== INGRESO A TALLER (solo CarONE, en prueba) ===============
+    // El auxiliar pone la matrícula; mientras confirma y saca fotos, el servidor busca el contrato abierto en CarFlow.
+    // Las fotos van a la carpeta del contrato > "Ingreso a service 18-12-2026". No toca CarFlow.
+
+    sealed interface BusquedaTaller {
+        data object Buscando : BusquedaTaller
+        data class Encontrado(val c: Contrato, val otros: Int) : BusquedaTaller
+        data class NoEncontrado(val motivo: String) : BusquedaTaller
+    }
+
+    val habilitadoTaller: Boolean get() = prefs.oficina?.split(',')?.contains("ONE") == true
+    var tallerMat by mutableStateOf(""); private set
+    var tallerBusqueda by mutableStateOf<BusquedaTaller?>(null); private set
+    var tallerPedirNumero by mutableStateOf(false); private set   // no apareció el contrato: se pide a mano al terminar
+    var tallerTerminando by mutableStateOf(false); private set    // tocó Terminar mientras se seguía buscando
+    private var tallerJob: Job? = null
+    private var tallerEspera = 0      // fotos sacadas antes de saber el contrato
+
+    fun abrirTaller() {
+        detenerAuto()
+        tallerMat = ""; tallerBusqueda = null; tallerPedirNumero = false; tallerTerminando = false
+        screen = Screen.Taller
+    }
+
+    /** Cada vez que cambia la matrícula: completa (3 letras + 4 números) arranca la búsqueda en CarFlow */
+    fun matriculaTaller(m: String) {
+        if (m == tallerMat) return
+        tallerMat = m
+        tallerJob?.cancel()
+        if (!Regex("[A-Z]{3}\\d{4}").matches(m)) { tallerBusqueda = null; return }
+        tallerBusqueda = BusquedaTaller.Buscando
+        tallerJob = viewModelScope.launch {
+            val r = try {
+                val l = withTimeout(120_000) { server.buscarMatricula(m) }
+                if (l.isEmpty()) BusquedaTaller.NoEncontrado("No hay contrato abierto de $m en CarFlow")
+                else BusquedaTaller.Encontrado(l[0], l.size - 1)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e
+            } catch (e: Exception) { BusquedaTaller.NoEncontrado("No se pudo buscar en CarFlow: ${errorText(e)}") }
+            if (tallerMat != m) return@launch
+            tallerBusqueda = r
+            contratoTallerListo()
+        }
+    }
+
+    /** Confirmó la matrícula: a la cámara (aunque CarFlow siga buscando) */
+    fun confirmarTaller() {
+        if (!Regex("[A-Z]{3}\\d{4}").matches(tallerMat)) { message = "La matrícula es 3 letras y 4 números"; return }
+        tallerEspera = 0
+        Subidas.borrarEspera(ctx, tallerMat)
+        val e = tallerBusqueda as? BusquedaTaller.Encontrado
+        abrirCamara(e?.c?.copy(taller = Subidas.nombreSubcarpeta())
+            ?: Contrato("", tallerMat, "", "", "", taller = Subidas.nombreSubcarpeta()))
+    }
+
+    /** Contrato que se muestra en la cámara (el de ingreso a taller puede llegar después de abrirla) */
+    fun contratoCamara(c: Contrato): Contrato =
+        if (c.taller.isNotEmpty() && c.contrato.isEmpty()) (tallerBusqueda as? BusquedaTaller.Encontrado)?.c?.copy(taller = c.taller) ?: c else c
+
+    private fun contratoTaller(): String? = (tallerBusqueda as? BusquedaTaller.Encontrado)?.c?.contrato
+
+    /** Llegó el contrato: se suben las fotos que esperaban; si ya había tocado Terminar, se termina */
+    private fun contratoTallerListo() {
+        val nro = contratoTaller()
+        val cam = (screen as? Screen.Camara)?.c?.takeIf { it.taller.isNotEmpty() } ?: return
+        if (nro != null && tallerEspera > 0) viewModelScope.launch {
+            Subidas.soltarEspera(ctx, tallerMat, nro, auxActual?.codigo ?: "", 0)
+            tallerEspera = 0
+        }
+        if (tallerTerminando) {
+            tallerTerminando = false
+            if (nro != null) terminarFotos(cam) else tallerPedirNumero = true
+        }
+    }
+
+    /** No apareció el contrato: lo escribe el auxiliar (5 números) */
+    fun numeroTaller(numero: String) {
+        if (!Regex("\\d{5}").matches(numero)) { message = "El contrato tiene 5 números"; return }
+        tallerPedirNumero = false
+        tallerBusqueda = BusquedaTaller.Encontrado(Contrato(numero, tallerMat, "", "", ""), 0)
+        tallerTerminando = true
+        contratoTallerListo()
+    }
+
+    fun cancelarNumeroTaller() { tallerPedirNumero = false }
+
+    private fun fotoTaller(c: Contrato, foto: Uri, n: Int) = viewModelScope.launch {
+        try {
+            val nro = contratoTaller()
+            if (nro != null) Subidas.agregar(ctx, foto, nro, tallerMat, n, auxActual?.codigo ?: "", taller = true)
+            else { Subidas.agregarEspera(ctx, foto, tallerMat, n); tallerEspera++
+                   // pudo llegar el contrato mientras se guardaba
+                   if (contratoTaller() != null) contratoTallerListo() }
+        } catch (e: Exception) {
+            fotosSesion -= 1
+            message = "No se pudo guardar la foto. Sacala de nuevo."
+        }
+    }
+
+    private fun terminarTaller(c: Contrato) {
+        val n = fotosSesion
+        if (n == 0) { Subidas.borrarEspera(ctx, tallerMat); abrirLista(); return }
+        val nro = contratoTaller()
+        if (nro == null) {
+            if (tallerBusqueda is BusquedaTaller.Buscando) { tallerTerminando = true; message = "Buscando el contrato en CarFlow…" }
+            else tallerPedirNumero = true
+            return
+        }
+        viewModelScope.launch {
+            if (tallerEspera > 0) { Subidas.soltarEspera(ctx, tallerMat, nro, auxActual?.codigo ?: "", 0); tallerEspera = 0 }
+            Subidas.encolarNota(ctx, nro, tallerMat, prefs.auxId ?: "", n, prefs.oficina?.substringBefore(',') ?: "", tipo = "taller")
+        }
+        message = "$n foto${if (n == 1) "" else "s"} de ingreso a taller ($tallerMat, contrato $nro): se suben solas"
+        prefs.auxDesde = System.currentTimeMillis()
+        if (pedirDeNuevo) { pedirDeNuevo = false; prefs.auxId = null; prefs.auxDesde = 0L; auxCambio++ }
+        abrirLista()
+    }
+
     fun contratoManual(numero: String) {
         if (!Regex("\\d{5}").matches(numero)) { message = "El contrato tiene 5 números"; return }
         val c = contratos.firstOrNull { it.contrato == numero } ?: Contrato(numero, "", "", "", "")
@@ -544,6 +662,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun nuevaFoto(c: Contrato, foto: Uri) {
         fotosSesion += 1
         val n = fotosSesion
+        if (c.taller.isNotEmpty()) { fotoTaller(c, foto, n); return }
         viewModelScope.launch {
             try {
                 Subidas.agregar(ctx, foto, c.contrato, c.mat, numeroInicial + n, auxActual?.codigo ?: "")
@@ -555,6 +674,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun terminarFotos(c: Contrato) {
+        if (c.taller.isNotEmpty()) { terminarTaller(c); return }
         val n = fotosSesion
         if (n > 0) {
             message = if (conectado) "$n foto${if (n == 1) "" else "s"} del contrato ${c.contrato}: se siguen subiendo solas"

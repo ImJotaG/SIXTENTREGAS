@@ -292,6 +292,7 @@ fun ListaScreen(vm: AppViewModel) {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Menú", tint = Tinta) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Color.White) {
                     DropdownMenuItem(text = { Text("Buscar por número de contrato") }, onClick = { menu = false; vm.abrirManual() })
+                    if (vm.habilitadoTaller) DropdownMenuItem(text = { Text("Ingreso a taller") }, onClick = { menu = false; vm.abrirTaller() })
                     DropdownMenuItem(text = { Text("WiFi") }, onClick = { menu = false; abrirWifi(ctx) })
                     if (vm.auxActual != null) DropdownMenuItem(text = { Text("Cambiar de auxiliar") }, onClick = { menu = false; vm.cambiarAux() })
                     DropdownMenuItem(text = { Text("Configurar (con clave)") }, onClick = { menu = false; vm.abrirConfiguracion() })
@@ -553,6 +554,116 @@ fun ManualScreen(vm: AppViewModel) {
             modifier = Modifier.fillMaxWidth().padding(16.dp).height(56.dp), shape = RoundedCornerShape(16.dp)
         ) { Text("Sacar fotos", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
     }
+}
+
+
+// ======================= INGRESO A TALLER =======================
+
+/** Matrícula: 3 letras y 4 números. Con las letras sale el teclado de letras; después, el de números. */
+@Composable
+fun TallerScreen(vm: AppViewModel) {
+    var text by remember { mutableStateOf(vm.tallerMat) }
+    val letras = text.length < 3
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(letras) { focus.requestFocus() }
+    BackHandler { vm.abrirLista() }
+    val completa = text.length == 7
+
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Ingreso a taller", subtitle = "Fotos del estado del auto al entrar a service", onBack = vm::abrirLista)
+        HorizontalDivider(color = Linea)
+        Column(Modifier.fillMaxWidth().padding(20.dp).weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.height(20.dp))
+            Text("Matrícula del auto", fontSize = 14.sp, color = Gris)
+            Spacer(Modifier.height(18.dp))
+            // se vuelve a crear al pasar de letras a números para que cambie el teclado
+            androidx.compose.runtime.key(letras) {
+                BasicTextField(
+                    value = text,
+                    onValueChange = { v ->
+                        val t = StringBuilder()
+                        for (ch in v.uppercase()) {
+                            if (t.length >= 7) break
+                            if (t.length < 3 && ch in 'A'..'Z') t.append(ch)
+                            else if (t.length >= 3 && ch.isDigit()) t.append(ch)
+                        }
+                        text = t.toString()
+                        vm.matriculaTaller(text)
+                    },
+                    keyboardOptions = if (letras) KeyboardOptions(keyboardType = KeyboardType.Ascii, capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next)
+                                      else KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (completa) vm.confirmarTaller() }),
+                    modifier = Modifier.focusRequester(focus),
+                    decorationBox = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            repeat(7) { i ->
+                                if (i == 3) Box(Modifier.size(10.dp, 3.dp).background(Linea, RoundedCornerShape(2.dp)))
+                                val c = text.getOrNull(i)
+                                val border by animateColorAsState(
+                                    when { i == text.length -> Naranja; c != null -> Tinta; else -> Linea }, label = "m$i")
+                                Box(Modifier.size(40.dp, 56.dp).border(2.dp, border, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                                    Text(c?.toString() ?: "", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Tinta)
+                                }
+                            }
+                        }
+                    }
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+            // lo que encontró CarFlow (se busca solo apenas está completa)
+            when (val b = vm.tallerBusqueda) {
+                null -> Text(if (letras) "Primero las 3 letras" else "Ahora los 4 números", fontSize = 14.sp, color = Gris)
+                AppViewModel.BusquedaTaller.Buscando -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(16.dp), color = Naranja, strokeWidth = 2.dp)
+                    Spacer(Modifier.size(8.dp))
+                    Text("Buscando el contrato en CarFlow… podés empezar igual", fontSize = 14.sp, color = Gris)
+                }
+                is AppViewModel.BusquedaTaller.Encontrado -> Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFFF0FDF4)).padding(14.dp)
+                ) {
+                    Text("Contrato ${b.c.contrato}", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF15803D))
+                    Text(listOf(b.c.modelo, b.c.cliente).filter { it.isNotBlank() }.joinToString("  ·  "), fontSize = 13.sp, color = Gris)
+                    if (b.otros > 0) Text("Tiene ${b.otros + 1} contratos abiertos: se usa el más nuevo", fontSize = 12.sp, color = Naranja)
+                }
+                is AppViewModel.BusquedaTaller.NoEncontrado -> Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFFFFF7ED)).padding(14.dp)
+                ) {
+                    Text(b.motivo, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Color(0xFFB45309))
+                    Text("Podés sacar las fotos igual: al terminar te pide el número de contrato.", fontSize = 13.sp, color = Gris)
+                }
+            }
+        }
+        Button(
+            onClick = { vm.confirmarTaller() }, enabled = completa,
+            modifier = Modifier.fillMaxWidth().padding(16.dp).height(56.dp), shape = RoundedCornerShape(16.dp)
+        ) { Text(if (completa) "Es $text: sacar fotos" else "Sacar fotos", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+    }
+
+}
+
+/** No apareció el contrato de ingreso a taller: se escribe a mano al terminar */
+@Composable
+fun NumeroTallerDialog(vm: AppViewModel) {
+    var t by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = vm::cancelarNumeroTaller,
+        containerColor = Color.White,
+        title = { Text("Número de contrato", fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                Text("No se encontró el contrato abierto de ${vm.tallerMat}. Escribí el número para guardar las fotos en su carpeta.", color = Gris)
+                Spacer(Modifier.height(12.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = t, onValueChange = { v -> t = v.filter(Char::isDigit).take(5) }, singleLine = true,
+                    placeholder = { Text("5 números") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (t.length == 5) vm.numeroTaller(t) })
+                )
+            }
+        },
+        confirmButton = { Button(onClick = { vm.numeroTaller(t) }, enabled = t.length == 5, shape = RoundedCornerShape(14.dp)) { Text("Guardar fotos") } },
+        dismissButton = { TextButton(onClick = vm::cancelarNumeroTaller) { Text("Seguir sacando") } }
+    )
 }
 
 

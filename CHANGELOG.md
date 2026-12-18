@@ -1,5 +1,13 @@
 # Historial de versiones
 
+## 1.13.0 (build 18) - 2026-12-18
+- Ingreso a taller (menú de los tres puntitos, solo si la oficina del celular incluye ONE):
+  - Matrícula en 7 casillas: 3 letras (teclado de letras) + 4 números (teclado numérico).
+  - Apenas está completa, el servidor busca el contrato abierto de esa matrícula (?a=buscar, solo lectura; estado abierto y si no, a facturar). Se puede confirmar y sacar fotos mientras busca: las fotos esperan en filesDir/espera y se suben cuando llega el contrato.
+  - Si no hay contrato, al terminar pide el número a mano.
+  - Fotos: <contrato>_<MAT>_<AUX>_TALLER_NN.jpg en Drive > carpeta del contrato > "Ingreso a service dd-MM-yyyy".
+  - Nota al servidor con tipo=taller: solo historial (no toca CarFlow, no cuenta en el panel ni en avisos, no se ofrece por WhatsApp).
+
 ## 1.12.0 (build 17) - 2026-12-18
 - Mandar las fotos al cliente por WhatsApp:
   - El servidor lee el teléfono del contrato (Ver Contrato > Conductores, ida y vuelta a Reserva; solo lectura, sale con Salir) con ?a=telefono (necesita carflow.php y api.php nuevos).
