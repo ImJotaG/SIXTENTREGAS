@@ -80,6 +80,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -428,7 +431,6 @@ fun ListaScreen(vm: AppViewModel) {
     }
 
     // ¿Quién sos?
-    vm.pedirAuxPara?.let { c -> QuienSosDialog(vm.auxiliares, c, onElegir = vm::elegirAux, onCancelar = vm::cancelarAux) }
 
     // confirmación grande: ¿es este auto?
     elegido?.let { c ->
@@ -562,12 +564,24 @@ fun ManualScreen(vm: AppViewModel) {
 /** Matrícula: 3 letras y 4 números. Con las letras sale el teclado de letras; después, el de números. */
 @Composable
 fun TallerScreen(vm: AppViewModel) {
-    var text by remember { mutableStateOf(vm.tallerMat) }
-    val letras = text.length < 3
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(letras) { focus.requestFocus() }
+    // dos campos aparte (3 letras / 4 números): así el teclado de letras no queda escribiendo encima de los números
+    var letrasTxt by remember { mutableStateOf(vm.tallerMat.take(3).filter { it in 'A'..'Z' }) }
+    var numerosTxt by remember { mutableStateOf(vm.tallerMat.drop(3).filter(Char::isDigit)) }
+    val fLetras = remember { FocusRequester() }
+    val fNumeros = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (letrasTxt.length < 3) fLetras.requestFocus() else fNumeros.requestFocus() }
     BackHandler { vm.abrirLista() }
-    val completa = text.length == 7
+    val text = letrasTxt + numerosTxt
+    val letras = letrasTxt.length < 3
+    val completa = letrasTxt.length == 3 && numerosTxt.length == 4
+
+    @Composable
+    fun Casilla(c: Char?, activa: Boolean) {
+        val border by animateColorAsState(when { activa -> Naranja; c != null -> Tinta; else -> Linea }, label = "m")
+        Box(Modifier.size(40.dp, 56.dp).border(2.dp, border, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+            Text(c?.toString() ?: "", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Tinta)
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         TopBar("Ingreso a taller", subtitle = "Fotos del estado del auto al entrar a service", onBack = vm::abrirLista)
@@ -576,36 +590,40 @@ fun TallerScreen(vm: AppViewModel) {
             Spacer(Modifier.height(20.dp))
             Text("Matrícula del auto", fontSize = 14.sp, color = Gris)
             Spacer(Modifier.height(18.dp))
-            // se vuelve a crear al pasar de letras a números para que cambie el teclado
-            androidx.compose.runtime.key(letras) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 BasicTextField(
-                    value = text,
+                    value = letrasTxt,
                     onValueChange = { v ->
-                        val t = StringBuilder()
-                        for (ch in v.uppercase()) {
-                            if (t.length >= 7) break
-                            if (t.length < 3 && ch in 'A'..'Z') t.append(ch)
-                            else if (t.length >= 3 && ch.isDigit()) t.append(ch)
-                        }
-                        text = t.toString()
-                        vm.matriculaTaller(text)
+                        val n = v.uppercase().filter { it in 'A'..'Z' }.take(3)
+                        letrasTxt = n
+                        vm.matriculaTaller(n + numerosTxt)
+                        if (n.length == 3) fNumeros.requestFocus()
                     },
-                    keyboardOptions = if (letras) KeyboardOptions(keyboardType = KeyboardType.Ascii, capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next)
-                                      else KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { if (completa) vm.confirmarTaller() }),
-                    modifier = Modifier.focusRequester(focus),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
+                    keyboardActions = KeyboardActions(onNext = { fNumeros.requestFocus() }),
+                    modifier = Modifier.focusRequester(fLetras),
                     decorationBox = {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            repeat(7) { i ->
-                                if (i == 3) Box(Modifier.size(10.dp, 3.dp).background(Linea, RoundedCornerShape(2.dp)))
-                                val c = text.getOrNull(i)
-                                val border by animateColorAsState(
-                                    when { i == text.length -> Naranja; c != null -> Tinta; else -> Linea }, label = "m$i")
-                                Box(Modifier.size(40.dp, 56.dp).border(2.dp, border, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                                    Text(c?.toString() ?: "", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Tinta)
-                                }
-                            }
-                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { repeat(3) { i -> Casilla(letrasTxt.getOrNull(i), letras && i == letrasTxt.length) } }
+                    }
+                )
+                Box(Modifier.size(10.dp, 3.dp).background(Linea, RoundedCornerShape(2.dp)))
+                BasicTextField(
+                    value = numerosTxt,
+                    onValueChange = { v ->
+                        val n = v.filter(Char::isDigit).take(4)
+                        numerosTxt = n
+                        vm.matriculaTaller(letrasTxt + n)
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (completa) vm.confirmarTaller() }),
+                    modifier = Modifier.focusRequester(fNumeros).onKeyEvent {
+                        // borrar con los números vacíos: vuelve a las letras
+                        if (it.key == Key.Backspace && numerosTxt.isEmpty()) { fLetras.requestFocus(); true } else false
+                    },
+                    decorationBox = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { repeat(4) { i -> Casilla(numerosTxt.getOrNull(i), !letras && i == numerosTxt.length) } }
                     }
                 )
             }

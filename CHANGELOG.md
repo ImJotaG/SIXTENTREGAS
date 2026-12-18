@@ -1,5 +1,9 @@
 # Historial de versiones
 
+## 1.13.1 (build 19) - 2026-12-18
+- Ingreso a taller: matrícula en dos campos separados (letras con teclado sin sugerencias, números con teclado numérico). Antes el teclado de letras seguía componiendo y se comía los primeros números.
+- "¿Quién sos?" ahora se muestra desde cualquier pantalla (estaba solo en la lista: en Ingreso a taller y en Contrato a mano, "Sacar fotos" quedaba esperando un diálogo invisible).
+
 ## 1.13.0 (build 18) - 2026-12-18
 - Ingreso a taller (menú de los tres puntitos, solo si la oficina del celular incluye ONE):
   - Matrícula en 7 casillas: 3 letras (teclado de letras) + 4 números (teclado numérico).

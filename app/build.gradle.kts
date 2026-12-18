@@ -7,8 +7,8 @@ plugins {
 // ===== VERSION DE LA APP =====
 // En cada entrega subir los dos: versionCode +1 y versionName (ej. 1.0.1, 1.1.0).
 // Anotar el cambio en CHANGELOG.md y lo que ven los auxiliares en NOVEDADES.md
-val appVersionCode = 18
-val appVersionName = "1.13.0"
+val appVersionCode = 19
+val appVersionName = "1.13.1"
 
 android {
     namespace = "com.igomez.sixtentregas"

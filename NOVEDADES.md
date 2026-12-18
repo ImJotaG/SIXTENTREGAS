@@ -5,6 +5,10 @@ En cada versión nueva se agrega arriba una sección `## X.Y.Z` (igual que `appV
 con las mejoras en frases cortas y simples, una por línea con `- `. Sin detalles técnicos.
 Si alguien se salteó versiones, ve las mejoras de todas las que le faltan.
 
+## 1.13.1
+- Ingreso a taller: la matrícula se escribe bien (las letras ya no se mezclan con los números).
+- Arreglado: "Sacar fotos" no hacía nada.
+
 ## 1.13.0
 - Ingreso a taller (solo CarONE, en prueba): en los tres puntitos. Ponés la matrícula, confirmás y sacás las fotos del estado del auto. El contrato se busca solo en CarFlow.
 - Las fotos quedan en la carpeta del contrato, dentro de "Ingreso a service" con la fecha.
