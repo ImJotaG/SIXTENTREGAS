@@ -5,6 +5,9 @@ En cada versión nueva se agrega arriba una sección `## X.Y.Z` (igual que `appV
 con las mejoras en frases cortas y simples, una por línea con `- `. Sin detalles técnicos.
 Si alguien se salteó versiones, ve las mejoras de todas las que le faltan.
 
+## 1.14.0
+- Botón Galería en la cámara: se pueden subir fotos que ya estaban en el celular (varias a la vez). Van a la misma carpeta y con el mismo nombre que las que sacás con la app.
+
 ## 1.13.1
 - Ingreso a taller: la matrícula se escribe bien (las letras ya no se mezclan con los números).
 - Arreglado: "Sacar fotos" no hacía nada.

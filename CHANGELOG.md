@@ -1,5 +1,10 @@
 # Historial de versiones
 
+## 1.14.0 (build 20) - 2026-12-21
+- Cámara: botón "Galería" (selector de fotos de Android, sin permisos; hasta 60 por vez). Cada foto se achica igual que las de la cámara (2560 px, 88%) y entra en la cola con el número siguiente. Funciona también en Ingreso a taller (si el contrato todavía se está buscando, esperan).
+- Las fotos de la galería nunca se borran del celular (solo se borra la copia temporal de la cámara).
+- El botón de gran angular sube un poco para no chocar con Galería.
+
 ## 1.13.1 (build 19) - 2026-12-18
 - Ingreso a taller: matrícula en dos campos separados (letras con teclado sin sugerencias, números con teclado numérico). Antes el teclado de letras seguía componiendo y se comía los primeros números.
 - "¿Quién sos?" ahora se muestra desde cualquier pantalla (estaba solo en la lista: en Ingreso a taller y en Contrato a mano, "Sacar fotos" quedaba esperando un diálogo invisible).

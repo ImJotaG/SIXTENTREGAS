@@ -66,7 +66,7 @@ fun AppRoot(vm: AppViewModel, activity: Activity) {
                 Screen.Taller -> TallerScreen(vm)
                 is Screen.Camara -> CameraScreen(
                     vm.contratoCamara(s.c), vm.fotosSesion, vm.avance[s.c.contrato],
-                    onPhoto = { vm.nuevaFoto(s.c, it) }, onTerminar = { vm.terminarFotos(s.c) }
+                    onPhoto = { vm.nuevaFoto(s.c, it) }, onTerminar = { vm.terminarFotos(s.c) }, onGaleria = { vm.fotosGaleria(s.c, it) }
                 )
                 Screen.Credits -> CreditsScreen(onBack = vm::closeCredits)
             }

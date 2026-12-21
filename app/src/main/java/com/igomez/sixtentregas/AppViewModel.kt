@@ -673,6 +673,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Fotos elegidas de la galería: de a una (para no llenar la memoria), con el mismo nombre y cola que las de la cámara */
+    var cargandoGaleria by mutableStateOf(0); private set
+    fun fotosGaleria(c: Contrato, uris: List<Uri>) {
+        cargandoGaleria += uris.size
+        viewModelScope.launch {
+            var mal = 0
+            for (u in uris) {
+                fotosSesion += 1
+                val n = fotosSesion
+                try {
+                    if (c.taller.isNotEmpty()) {
+                        val nro = contratoTaller()
+                        if (nro != null) Subidas.agregar(ctx, u, nro, tallerMat, n, auxActual?.codigo ?: "", taller = true)
+                        else { Subidas.agregarEspera(ctx, u, tallerMat, n); tallerEspera++ }
+                    } else Subidas.agregar(ctx, u, c.contrato, c.mat, numeroInicial + n, auxActual?.codigo ?: "")
+                } catch (e: Exception) { fotosSesion -= 1; mal++ }
+                cargandoGaleria -= 1
+            }
+            if (c.taller.isNotEmpty() && contratoTaller() != null && tallerEspera > 0) contratoTallerListo()
+            val ok = uris.size - mal
+            message = when {
+                mal == 0 -> "$ok foto${if (ok == 1) "" else "s"} de la galería en la cola"
+                ok == 0 -> "No se pudieron leer las fotos de la galería"
+                else -> "$ok fotos en la cola; $mal no se pudieron leer"
+            }
+        }
+    }
+
     fun terminarFotos(c: Contrato) {
         if (c.taller.isNotEmpty()) { terminarTaller(c); return }
         val n = fotosSesion

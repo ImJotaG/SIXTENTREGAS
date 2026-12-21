@@ -6,6 +6,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import android.view.OrientationEventListener
 import android.view.Surface
@@ -80,8 +81,10 @@ import java.io.File
  * Arriba: contrato, matrícula y cuántas van subidas. "Terminar" vuelve a la lista (lo que falte se sigue subiendo).
  */
 @Composable
-fun CameraScreen(c: Contrato, sacadas: Int, avance: Avance?, onPhoto: (Uri) -> Unit, onTerminar: () -> Unit) {
+fun CameraScreen(c: Contrato, sacadas: Int, avance: Avance?, onPhoto: (Uri) -> Unit, onTerminar: () -> Unit, onGaleria: (List<Uri>) -> Unit = {}) {
     val ctx = LocalContext.current
+    // fotos ya sacadas con la cámara del celular: se eligen de la galería y entran igual que las de la app
+    val galeria = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(60)) { uris -> if (uris.isNotEmpty()) onGaleria(uris) }
     var permiso by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
@@ -151,7 +154,15 @@ fun CameraScreen(c: Contrato, sacadas: Int, avance: Avance?, onPhoto: (Uri) -> U
             Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(bottom = 36.dp, start = 24.dp, end = 24.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Spacer(Modifier.weight(1f))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                Text(
+                    "Galería",
+                    color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(22.dp)).background(Color.Black.copy(alpha = 0.5f))
+                        .clickable { galeria.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                        .padding(horizontal = 18.dp, vertical = 12.dp)
+                )
+            }
             Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) { /* lugar del disparador (lo dibuja el visor) */ }
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                 Text(
@@ -261,7 +272,7 @@ private fun Visor(onPhoto: (Uri) -> Unit) {
         if (zoomMin < 0.95f) Text(
             if (granAngular) "Gran angular" else "1x",
             color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 58.dp)
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 140.dp)
                 .clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = 0.55f))
                 .clickable {
                     granAngular = !granAngular

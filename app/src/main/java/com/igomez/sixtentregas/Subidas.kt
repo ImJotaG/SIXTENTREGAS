@@ -56,7 +56,7 @@ object Subidas {
     suspend fun agregarEspera(ctx: Context, foto: Uri, mat: String, numero: Int) = withContext(Dispatchers.IO) {
         val bytes = ImageUtil.compress(ctx, foto)
         File(dirEspera(ctx), "${limpio(mat, "SINMAT")}_%02d.jpg".format(numero)).writeBytes(bytes)
-        foto.path?.let { File(it).delete() }
+        if (foto.scheme == "file") foto.path?.let { File(it).delete() }
     }
 
     /** Ya se sabe el contrato: las fotos que esperaban pasan a la cola con su nombre y se suben */
@@ -83,7 +83,7 @@ object Subidas {
         val nombre = "${contrato}_${limpio(mat, "SINMAT")}_${limpio(auxCodigo, "AUX")}${if (taller) MARCA_TALLER else "_"}%02d.jpg".format(numero)
         val f = File(dir(ctx), nombre)
         f.writeBytes(bytes)
-        foto.path?.let { File(it).delete() }   // la original de la cámara ya no hace falta
+        if (foto.scheme == "file") foto.path?.let { File(it).delete() }   // la original de la cámara ya no hace falta (las de la galería no se tocan)
         Progreso.sumar(ctx, contrato, limpio(mat, ""))
         encolar(ctx, f, contrato)
         nombre
