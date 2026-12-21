@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 1.15.0 (build 21) - 2026-12-21
+- Devolución: misma pantalla y lógica que Ingreso a taller (matrícula, búsqueda en segundo plano, fotos que esperan el contrato, número a mano si no aparece). Para todas las oficinas.
+  - Busca contratos abiertos, a facturar y, si no hay, cerrados (el más nuevo) con ?a=buscar&tipo=devolucion.
+  - Fotos <contrato>_<MAT>_<AUX>_DEVOL_NN.jpg en Drive > carpeta del contrato (o "RA ...") > "Devolución dd-MM-yyyy".
+  - Nota con tipo=devolucion: solo historial (no toca CarFlow ni cuenta en el panel).
+
 ## 1.14.0 (build 20) - 2026-12-21
 - Cámara: botón "Galería" (selector de fotos de Android, sin permisos; hasta 60 por vez). Cada foto se achica igual que las de la cámara (2560 px, 88%) y entra en la cola con el número siguiente. Funciona también en Ingreso a taller (si el contrato todavía se está buscando, esperan).
 - Las fotos de la galería nunca se borran del celular (solo se borra la copia temporal de la cámara).

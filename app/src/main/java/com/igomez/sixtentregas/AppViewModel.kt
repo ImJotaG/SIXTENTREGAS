@@ -342,6 +342,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     val habilitadoTaller: Boolean get() = prefs.oficina?.split(',')?.contains("ONE") == true
+    /** "taller" = Ingreso a taller (solo CarONE) · "devolucion" = fotos de cómo volvió el auto (todas las oficinas) */
+    var tallerModo by mutableStateOf("taller"); private set
+    val esDevolucion get() = tallerModo == "devolucion"
+    private val marcaModo get() = if (esDevolucion) Subidas.MARCA_DEVOL else Subidas.MARCA_TALLER
+    private val textoModo get() = if (esDevolucion) "devolución" else "ingreso a taller"
     var tallerMat by mutableStateOf(""); private set
     var tallerBusqueda by mutableStateOf<BusquedaTaller?>(null); private set
     var tallerPedirNumero by mutableStateOf(false); private set   // no apareció el contrato: se pide a mano al terminar
@@ -349,7 +354,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var tallerJob: Job? = null
     private var tallerEspera = 0      // fotos sacadas antes de saber el contrato
 
-    fun abrirTaller() {
+    fun abrirDevolucion() { abrirTaller("devolucion") }
+    fun abrirTaller(modo: String = "taller") {
+        tallerModo = modo
         detenerAuto()
         tallerMat = ""; tallerBusqueda = null; tallerPedirNumero = false; tallerTerminando = false
         screen = Screen.Taller
@@ -364,7 +371,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         tallerBusqueda = BusquedaTaller.Buscando
         tallerJob = viewModelScope.launch {
             val r = try {
-                val l = withTimeout(120_000) { server.buscarMatricula(m) }
+                val l = withTimeout(120_000) { server.buscarMatricula(m, tallerModo) }
                 if (l.isEmpty()) BusquedaTaller.NoEncontrado("No hay contrato abierto de $m en CarFlow")
                 else BusquedaTaller.Encontrado(l[0], l.size - 1)
             } catch (e: kotlinx.coroutines.CancellationException) { throw e
@@ -381,8 +388,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         tallerEspera = 0
         Subidas.borrarEspera(ctx, tallerMat)
         val e = tallerBusqueda as? BusquedaTaller.Encontrado
-        abrirCamara(e?.c?.copy(taller = Subidas.nombreSubcarpeta())
-            ?: Contrato("", tallerMat, "", "", "", taller = Subidas.nombreSubcarpeta()))
+        val sub = Subidas.nombreSubcarpeta(marca = marcaModo)
+        abrirCamara(e?.c?.copy(taller = sub) ?: Contrato("", tallerMat, "", "", "", taller = sub))
     }
 
     /** Contrato que se muestra en la cámara (el de ingreso a taller puede llegar después de abrirla) */
@@ -396,7 +403,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val nro = contratoTaller()
         val cam = (screen as? Screen.Camara)?.c?.takeIf { it.taller.isNotEmpty() } ?: return
         if (nro != null && tallerEspera > 0) viewModelScope.launch {
-            Subidas.soltarEspera(ctx, tallerMat, nro, auxActual?.codigo ?: "", 0)
+            Subidas.soltarEspera(ctx, tallerMat, nro, auxActual?.codigo ?: "", 0, marcaModo)
             tallerEspera = 0
         }
         if (tallerTerminando) {
@@ -419,7 +426,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun fotoTaller(c: Contrato, foto: Uri, n: Int) = viewModelScope.launch {
         try {
             val nro = contratoTaller()
-            if (nro != null) Subidas.agregar(ctx, foto, nro, tallerMat, n, auxActual?.codigo ?: "", taller = true)
+            if (nro != null) Subidas.agregar(ctx, foto, nro, tallerMat, n, auxActual?.codigo ?: "", marca = marcaModo)
             else { Subidas.agregarEspera(ctx, foto, tallerMat, n); tallerEspera++
                    // pudo llegar el contrato mientras se guardaba
                    if (contratoTaller() != null) contratoTallerListo() }
@@ -439,10 +446,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         viewModelScope.launch {
-            if (tallerEspera > 0) { Subidas.soltarEspera(ctx, tallerMat, nro, auxActual?.codigo ?: "", 0); tallerEspera = 0 }
-            Subidas.encolarNota(ctx, nro, tallerMat, prefs.auxId ?: "", n, prefs.oficina?.substringBefore(',') ?: "", tipo = "taller")
+            if (tallerEspera > 0) { Subidas.soltarEspera(ctx, tallerMat, nro, auxActual?.codigo ?: "", 0, marcaModo); tallerEspera = 0 }
+            Subidas.encolarNota(ctx, nro, tallerMat, prefs.auxId ?: "", n, prefs.oficina?.substringBefore(',') ?: "", tipo = tallerModo)
         }
-        message = "$n foto${if (n == 1) "" else "s"} de ingreso a taller ($tallerMat, contrato $nro): se suben solas"
+        message = "$n foto${if (n == 1) "" else "s"} de $textoModo ($tallerMat, contrato $nro): se suben solas"
         prefs.auxDesde = System.currentTimeMillis()
         if (pedirDeNuevo) { pedirDeNuevo = false; prefs.auxId = null; prefs.auxDesde = 0L; auxCambio++ }
         abrirLista()
@@ -685,7 +692,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 try {
                     if (c.taller.isNotEmpty()) {
                         val nro = contratoTaller()
-                        if (nro != null) Subidas.agregar(ctx, u, nro, tallerMat, n, auxActual?.codigo ?: "", taller = true)
+                        if (nro != null) Subidas.agregar(ctx, u, nro, tallerMat, n, auxActual?.codigo ?: "", marca = marcaModo)
                         else { Subidas.agregarEspera(ctx, u, tallerMat, n); tallerEspera++ }
                     } else Subidas.agregar(ctx, u, c.contrato, c.mat, numeroInicial + n, auxActual?.codigo ?: "")
                 } catch (e: Exception) { fotosSesion -= 1; mal++ }

@@ -5,6 +5,9 @@ En cada versión nueva se agrega arriba una sección `## X.Y.Z` (igual que `appV
 con las mejoras en frases cortas y simples, una por línea con `- `. Sin detalles técnicos.
 Si alguien se salteó versiones, ve las mejoras de todas las que le faltan.
 
+## 1.15.0
+- Devolución (en los tres puntitos, todas las oficinas): ponés la matrícula del auto que vuelve, se busca el contrato y las fotos quedan en su carpeta, dentro de "Devolución" con la fecha. Así se ve cómo salió y cómo volvió.
+
 ## 1.14.0
 - Botón Galería en la cámara: se pueden subir fotos que ya estaban en el celular (varias a la vez). Van a la misma carpeta y con el mismo nombre que las que sacás con la app.
 

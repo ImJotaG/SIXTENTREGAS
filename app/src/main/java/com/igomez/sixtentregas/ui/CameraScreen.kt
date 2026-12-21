@@ -124,7 +124,7 @@ fun CameraScreen(c: Contrato, sacadas: Int, avance: Avance?, onPhoto: (Uri) -> U
                 Column(Modifier.weight(1f)) {
                     Text(if (c.mat.isNotEmpty()) c.mat else "Contrato ${c.contrato}", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
                     Text(
-                        (if (c.taller.isNotEmpty()) listOf("Ingreso a taller", if (c.contrato.isEmpty()) "buscando contrato…" else "Contrato ${c.contrato}", c.modelo)
+                        (if (c.taller.isNotEmpty()) listOf(if (c.taller.startsWith("Devolución")) "Devolución" else "Ingreso a taller", if (c.contrato.isEmpty()) "buscando contrato…" else "Contrato ${c.contrato}", c.modelo)
                          else listOf("Contrato ${c.contrato}", c.modelo)).filter { it.isNotBlank() }.joinToString("  ·  "),
                         color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp
                     )

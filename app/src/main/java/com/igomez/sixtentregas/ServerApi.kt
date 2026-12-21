@@ -60,8 +60,8 @@ class ServerApi(private val token: suspend (force: Boolean) -> String) {
     }
 
     /** Ingreso a taller: contratos abiertos de esa matrícula (el más nuevo primero) */
-    suspend fun buscarMatricula(mat: String): List<Contrato> {
-        val arr = get("buscar", "mat" to mat).optJSONArray("contratos") ?: return emptyList()
+    suspend fun buscarMatricula(mat: String, tipo: String = "taller"): List<Contrato> {
+        val arr = get("buscar", "mat" to mat, "tipo" to tipo).optJSONArray("contratos") ?: return emptyList()
         return (0 until arr.length()).map { i ->
             arr.getJSONObject(i).let { Contrato(it.getString("contrato"), it.optString("mat"), it.optString("modelo"), it.optString("cliente"), it.optString("salida"), it.optString("ofi")) }
         }

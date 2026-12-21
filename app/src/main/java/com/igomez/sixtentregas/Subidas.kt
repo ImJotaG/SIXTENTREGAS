@@ -46,9 +46,13 @@ object Subidas {
     // ---------- INGRESO A TALLER ----------
     /** Las fotos de ingreso a taller llevan _TALLER_ en el nombre y van a una subcarpeta dentro de la del contrato */
     const val MARCA_TALLER = "_TALLER_"
-    fun esTaller(nombre: String) = nombre.contains(MARCA_TALLER)
-    fun nombreSubcarpeta(fecha: Long = System.currentTimeMillis()) =
-        "Ingreso a service " + SimpleDateFormat("dd-MM-yyyy", Locale.US).format(Date(fecha))
+    const val MARCA_DEVOL = "_DEVOL_"     // devolución: fotos de cómo volvió el auto
+    private val PREFIJOS = mapOf(MARCA_TALLER to "Ingreso a service ", MARCA_DEVOL to "Devolución ")
+    /** Fotos que no son de entrega (ingreso a taller o devolución): van a una subcarpeta y no cuentan como fotos de entrega */
+    fun esTaller(nombre: String) = PREFIJOS.keys.any { nombre.contains(it) }
+    fun marcaDe(nombre: String) = PREFIJOS.keys.firstOrNull { nombre.contains(it) }
+    fun nombreSubcarpeta(fecha: Long = System.currentTimeMillis(), marca: String = MARCA_TALLER) =
+        (PREFIJOS[marca] ?: "Ingreso a service ") + SimpleDateFormat("dd-MM-yyyy", Locale.US).format(Date(fecha))
 
     /** Fotos sacadas antes de saber el contrato (CarFlow todavía buscando): esperan acá, no se suben */
     private fun dirEspera(ctx: Context) = File(ctx.filesDir, "espera").apply { mkdirs() }
@@ -60,12 +64,12 @@ object Subidas {
     }
 
     /** Ya se sabe el contrato: las fotos que esperaban pasan a la cola con su nombre y se suben */
-    suspend fun soltarEspera(ctx: Context, mat: String, contrato: String, auxCodigo: String, base: Int): Int = withContext(Dispatchers.IO) {
+    suspend fun soltarEspera(ctx: Context, mat: String, contrato: String, auxCodigo: String, base: Int, marca: String = MARCA_TALLER): Int = withContext(Dispatchers.IO) {
         val m = limpio(mat, "SINMAT")
         val fs = dirEspera(ctx).listFiles()?.filter { it.name.startsWith("${m}_") }?.sortedBy { it.name } ?: emptyList()
         fs.forEach { f ->
             val n = f.name.substringAfterLast("_").substringBefore(".").toIntOrNull() ?: 0
-            val destino = File(dir(ctx), "${contrato}_${m}_${limpio(auxCodigo, "AUX")}${MARCA_TALLER}%02d.jpg".format(base + n))
+            val destino = File(dir(ctx), "${contrato}_${m}_${limpio(auxCodigo, "AUX")}${marca}%02d.jpg".format(base + n))
             if (f.renameTo(destino)) { Progreso.sumar(ctx, contrato, m); encolar(ctx, destino, contrato) }
         }
         fs.size
@@ -77,10 +81,10 @@ object Subidas {
     }
 
     /** Achica la foto de la cámara, la deja en la cola y la manda a subir. Devuelve el nombre que va a tener en Drive. */
-    suspend fun agregar(ctx: Context, foto: Uri, contrato: String, mat: String, numero: Int, auxCodigo: String, taller: Boolean = false): String = withContext(Dispatchers.IO) {
+    suspend fun agregar(ctx: Context, foto: Uri, contrato: String, mat: String, numero: Int, auxCodigo: String, marca: String? = null): String = withContext(Dispatchers.IO) {
         val bytes = ImageUtil.compress(ctx, foto)
         // 53123_ABB1234_IGOMEZ_01.jpg: contrato, matrícula, quién la sacó y número de foto (ingreso a taller: ..._IGOMEZ_TALLER_01.jpg)
-        val nombre = "${contrato}_${limpio(mat, "SINMAT")}_${limpio(auxCodigo, "AUX")}${if (taller) MARCA_TALLER else "_"}%02d.jpg".format(numero)
+        val nombre = "${contrato}_${limpio(mat, "SINMAT")}_${limpio(auxCodigo, "AUX")}${marca ?: "_"}%02d.jpg".format(numero)
         val f = File(dir(ctx), nombre)
         f.writeBytes(bytes)
         if (foto.scheme == "file") foto.path?.let { File(it).delete() }   // la original de la cámara ya no hace falta (las de la galería no se tocan)
@@ -193,7 +197,7 @@ class SubirFotoWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
         val drive = DriveApi { force -> Tokens.get(applicationContext, force) ?: throw SinPermiso() }
         return try {
             // ingreso a taller: subcarpeta con la fecha en que se sacó la foto
-            val sub = if (Subidas.esTaller(f.name)) Subidas.nombreSubcarpeta(f.lastModified()) else null
+            val sub = Subidas.marcaDe(f.name)?.let { Subidas.nombreSubcarpeta(f.lastModified(), it) }
             suspend fun destino(forzar: Boolean) = if (sub != null) Subidas.subcarpeta(applicationContext, drive, contrato, sub, forzar)
                                                    else Subidas.carpeta(applicationContext, drive, contrato, forzar)
             var carpeta = destino(false)
