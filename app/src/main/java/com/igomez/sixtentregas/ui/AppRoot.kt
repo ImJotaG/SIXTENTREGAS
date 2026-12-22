@@ -69,10 +69,12 @@ fun AppRoot(vm: AppViewModel, activity: Activity) {
                     onPhoto = { vm.nuevaFoto(s.c, it) }, onTerminar = { vm.terminarFotos(s.c) }, onGaleria = { vm.fotosGaleria(s.c, it) }
                 )
                 Screen.Credits -> CreditsScreen(onBack = vm::closeCredits)
+                Screen.Pruebas -> PruebasScreen(vm)
             }
         }
         // "¿Quién sos?" antes de la cámara: desde cualquier pantalla (lista, contrato a mano, ingreso a taller)
         vm.pedirAuxPara?.let { c -> QuienSosDialog(vm.auxiliares, c, onElegir = vm::elegirAux, onCancelar = vm::cancelarAux) }
+        DialogosWhatsapp(vm)
         if (vm.tallerPedirNumero) NumeroTallerDialog(vm)
         if (vm.tallerTerminando) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
             androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {

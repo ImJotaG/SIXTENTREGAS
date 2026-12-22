@@ -33,6 +33,10 @@ class Prefs(context: Context) {
     var listaGuardada: String?
         get() = str("lista"); set(v) = put("lista", v)
     // WhatsApp elegido para mandar las fotos (si el celular tiene los dos)
+    // modo pruebas (solo ignacio.gomez): teléfono al que van los WhatsApp de prueba
+    var pruebaTel: String?
+        get() = str("prueba_tel"); set(v) = put("prueba_tel", v)
+
     var whatsapp: String?
         get() = str("whatsapp"); set(v) = put("whatsapp", v)
 

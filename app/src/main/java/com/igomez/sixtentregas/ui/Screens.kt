@@ -302,6 +302,7 @@ fun ListaScreen(vm: AppViewModel) {
                     DropdownMenuItem(text = { Text("Configurar (con clave)") }, onClick = { menu = false; vm.abrirConfiguracion() })
                     if (!esInicio(ctx)) DropdownMenuItem(text = { Text("Usar como pantalla de inicio") }, onClick = { menu = false; abrirAjusteInicio(ctx) })
                     else DropdownMenuItem(text = { Text("Salir del modo app (con clave)") }, onClick = { menu = false; salir = true })
+                    if (vm.esBeta) DropdownMenuItem(text = { Text("Pruebas", color = Naranja, fontWeight = FontWeight.SemiBold) }, onClick = { menu = false; vm.abrirPruebas() })
                     DropdownMenuItem(text = { Text("Créditos") }, onClick = { menu = false; vm.openCredits() })
                 }
             }
@@ -399,36 +400,6 @@ fun ListaScreen(vm: AppViewModel) {
         vm.versionNueva?.let { v ->
             NovedadesDialog(v.version, lista, onActualizar = vm::confirmarActualizacion, onMasTarde = vm::cerrarNovedades)
         }
-    }
-
-    // terminó de sacar fotos: ¿se las mandás al cliente?
-    vm.ofrecerWhatsapp?.let { c ->
-        AlertDialog(
-            onDismissRequest = { vm.ofrecerWhatsapp = null },
-            containerColor = Color.White,
-            title = { Text("¿Le mandás las fotos al cliente?", fontWeight = FontWeight.Bold) },
-            text = { Text("Se abre WhatsApp en el chat del teléfono que figura en el contrato ${c.contrato}, con las fotos de ${c.mat} ya cargadas. Solo tenés que tocar enviar.", color = Gris) },
-            confirmButton = {
-                Button(onClick = { vm.ofrecerWhatsapp = null; vm.mandarWhatsapp(c) }, shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = VerdeWa)) { Text("Mandar por WhatsApp", fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = { TextButton(onClick = { vm.ofrecerWhatsapp = null }) { Text("Ahora no") } }
-        )
-    }
-
-    // tiene WhatsApp y WhatsApp Business: cuál usar (se acuerda)
-    vm.elegirWhatsappPara?.let { c ->
-        AlertDialog(
-            onDismissRequest = vm::cancelarElegirWhatsapp,
-            containerColor = Color.White,
-            title = { Text("¿Con cuál WhatsApp?", fontWeight = FontWeight.Bold) },
-            text = { Text("Este celular tiene los dos. La app se acuerda de lo que elijas.", color = Gris) },
-            confirmButton = {
-                Button(onClick = { vm.mandarWhatsapp(c, Compartir.WA_BUSINESS) }, shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = VerdeWa)) { Text("WhatsApp Business", fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = { TextButton(onClick = { vm.mandarWhatsapp(c, Compartir.WA) }) { Text("WhatsApp") } }
-        )
     }
 
     // ¿Quién sos?
@@ -559,6 +530,41 @@ fun ManualScreen(vm: AppViewModel) {
     }
 }
 
+
+/** Diálogos de WhatsApp (en cualquier pantalla: lista, pruebas) */
+@Composable
+fun DialogosWhatsapp(vm: AppViewModel) {
+    // terminó de sacar fotos: ¿se las mandás al cliente?
+    vm.ofrecerWhatsapp?.let { c ->
+        AlertDialog(
+            onDismissRequest = { vm.ofrecerWhatsapp = null },
+            containerColor = Color.White,
+            title = { Text("¿Le mandás las fotos al cliente?", fontWeight = FontWeight.Bold) },
+            text = { Text("Se abre WhatsApp en el chat del teléfono que figura en el contrato ${c.contrato}, con las fotos de ${c.mat} ya cargadas. Solo tenés que tocar enviar.", color = Gris) },
+            confirmButton = {
+                Button(onClick = { vm.ofrecerWhatsapp = null; vm.mandarWhatsapp(c) }, shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = VerdeWa)) { Text("Mandar por WhatsApp", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { vm.ofrecerWhatsapp = null }) { Text("Ahora no") } }
+        )
+    }
+
+    // tiene WhatsApp y WhatsApp Business: cuál usar (se acuerda)
+    vm.elegirWhatsappPara?.let { c ->
+        AlertDialog(
+            onDismissRequest = vm::cancelarElegirWhatsapp,
+            containerColor = Color.White,
+            title = { Text("¿Con cuál WhatsApp?", fontWeight = FontWeight.Bold) },
+            text = { Text("Este celular tiene los dos. La app se acuerda de lo que elijas.", color = Gris) },
+            confirmButton = {
+                Button(onClick = { vm.mandarWhatsapp(c, Compartir.WA_BUSINESS) }, shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = VerdeWa)) { Text("WhatsApp Business", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { vm.mandarWhatsapp(c, Compartir.WA) }) { Text("WhatsApp") } }
+        )
+    }
+
+}
 
 // ======================= INGRESO A TALLER =======================
 

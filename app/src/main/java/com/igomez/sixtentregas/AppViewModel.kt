@@ -23,6 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.launch
+import java.io.File
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -45,6 +46,7 @@ sealed interface Screen {
     data object Taller : Screen              // ingreso a taller: matrícula (solo CarONE, en prueba)
     data class Camara(val c: Contrato) : Screen
     data object Credits : Screen
+    data object Pruebas : Screen             // modo pruebas: solo para ignacio.gomez
 }
 
 class UserError(message: String) : Exception(message)
@@ -54,6 +56,9 @@ const val AUX_MINUTOS = 15
 
 /** Estado de las subidas de un contrato */
 data class Avance(val pendientes: Int, val subidas: Int)
+
+/** Número del contrato de mentira del modo pruebas */
+const val PRUEBA = "PRUEBA"
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -519,7 +524,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (fotos.isEmpty()) { message = "Las fotos de este contrato ya no están en el celular"; return }
         whatsappDe = c.contrato
         viewModelScope.launch {
-            val tel = runCatching { withTimeout(60_000) { server.telefono(c.contrato) } }.getOrDefault("")
+            val tel = if (c.contrato == PRUEBA) prefs.pruebaTel.orEmpty()
+                      else runCatching { withTimeout(60_000) { server.telefono(c.contrato) } }.getOrDefault("")
             val num = Compartir.numero(tel)
             val texto = "Fotos de la entrega del vehículo ${c.mat} (contrato ${c.contrato}). Sixt Uruguay."
             // WhatsApp le pone el texto a CADA foto: con varias fotos se mandan solas y el texto queda copiado para pegarlo una vez
@@ -711,8 +717,51 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // =============== MODO PRUEBAS (solo ignacio.gomez@sixt.com.uy) ===============
+    // Contrato de mentira "PRUEBA": las fotos van a la carpeta PRUEBA de Drive, no se avisa al servidor ni a CarFlow,
+    // y el WhatsApp va al teléfono que se ponga acá. También deja probar avisos y lecturas de CarFlow (solo leer).
+    val esBeta: Boolean get() = prefs.email.orEmpty().lowercase().substringBefore('@') == "ignacio.gomez"
+    val contratoPrueba get() = Contrato(PRUEBA, "TEST001", "Auto de prueba", "PRUEBA", "", prefs.oficina?.substringBefore(',') ?: "")
+    var pruebaResultado by mutableStateOf<String?>(null); private set
+    var pruebaCargando by mutableStateOf(false); private set
+    var fotosPrueba by mutableStateOf(0); private set
+    fun abrirPruebas() { if (!esBeta) return; detenerAuto(); pruebaResultado = null; refrescarPrueba(); screen = Screen.Pruebas }
+    fun refrescarPrueba() { viewModelScope.launch(Dispatchers.IO) { val n = Compartir.fotos(ctx, PRUEBA).size; withContext(Dispatchers.Main) { fotosPrueba = n } } }
+    fun fotosDePrueba() { abrirCamara(contratoPrueba) }
+    fun guardarTelPrueba(t: String) { prefs.pruebaTel = t }
+    fun whatsappPrueba() { mandarWhatsapp(contratoPrueba) }
+    fun borrarFotosPrueba() { Compartir.dirEnviadas(ctx, PRUEBA).deleteRecursively(); refrescarPrueba(); message = "Fotos de prueba borradas del celular" }
+    private fun probar(titulo: String, bloque: suspend () -> String) {
+        if (pruebaCargando) return
+        pruebaCargando = true; pruebaResultado = "$titulo…"
+        viewModelScope.launch {
+            pruebaResultado = try { "$titulo\n" + withTimeout(120_000) { bloque() } } catch (e: Exception) { "$titulo\nError: ${errorText(e)}" }
+            pruebaCargando = false
+        }
+    }
+    fun probarTelefono(contrato: String) = probar("Teléfono del contrato $contrato") {
+        val t = server.telefono(contrato)
+        "En CarFlow: ${t.ifBlank { "(vacío)" }}\nPara WhatsApp: ${Compartir.numero(t)?.let { "+$it" } ?: "no sirve"}"
+    }
+    fun probarMatricula(mat: String, tipo: String) = probar("Buscar $mat (${if (tipo == "devolucion") "devolución" else "taller"})") {
+        val l = server.buscarMatricula(mat, tipo)
+        if (l.isEmpty()) "No encontró contratos" else l.joinToString("\n") { "Contrato ${it.contrato} · ${it.modelo} · ${it.cliente} · ${it.ofi}" }
+    }
+    fun probarAvisoVersion() { Avisos.versionNueva(ctx, BuildConfig.VERSION_NAME + "-prueba" + System.currentTimeMillis() % 100000, listOf(Novedad(BuildConfig.VERSION_NAME, listOf("Esto es un aviso de prueba.")))); pruebaResultado = "Aviso de versión mandado (mirá las notificaciones)" }
+    fun probarMensaje() { Recordatorios.mensajes(ctx, listOf(Mensaje("prueba-" + System.currentTimeMillis(), "Mensaje de prueba desde el modo pruebas.", "IGOMEZ"))); pruebaResultado = "Mensaje de prueba mandado (mirá las notificaciones)" }
+    fun estadoPrueba(): String {
+        val cola = File(ctx.filesDir, "cola").listFiles()?.size ?: 0
+        val fall = Subidas.dirFallidas(ctx).listFiles()?.size ?: 0
+        return "Versión ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\nCuenta: ${prefs.email}\nOficina: ${prefs.oficina}\nFotos en la cola: $cola · apartadas: $fall\nWhatsApp: ${Compartir.instalados(ctx).joinToString().ifBlank { "no instalado" }} · elegido: ${prefs.whatsapp ?: "-"}"
+    }
+
     fun terminarFotos(c: Contrato) {
         if (c.taller.isNotEmpty()) { terminarTaller(c); return }
+        if (c.contrato == PRUEBA) {   // modo pruebas: sin aviso al servidor ni a CarFlow
+            val n = fotosSesion
+            if (n > 0) { message = "$n foto${if (n == 1) "" else "s"} de prueba: van a la carpeta PRUEBA de Drive"; ofrecerWhatsapp = c }
+            screen = Screen.Pruebas; refrescarPrueba(); return
+        }
         val n = fotosSesion
         if (n > 0) {
             message = if (conectado) "$n foto${if (n == 1) "" else "s"} del contrato ${c.contrato}: se siguen subiendo solas"

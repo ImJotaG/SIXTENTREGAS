@@ -1,5 +1,14 @@
 # Historial de versiones
 
+## 1.16.0 (build 23) - 2026-12-22
+- Modo pruebas (menú > Pruebas), solo si la cuenta del celular es ignacio.gomez@...:
+  - Contrato de mentira PRUEBA (TEST001): cámara y galería de verdad, fotos a la carpeta PRUEBA de Drive, sin nota al servidor ni a CarFlow.
+  - WhatsApp de prueba al teléfono que se escriba (muestra cómo queda normalizado).
+  - Leer teléfono de un contrato y buscar matrícula (taller / devolución): solo lectura.
+  - Probar notificaciones (versión nueva, mensaje de la oficina) y ver el estado del celular (cola, apartadas, WhatsApp).
+  - `vm.esBeta` sirve para mostrar funciones nuevas primero solo en ese celular.
+- Los diálogos de WhatsApp se muestran en cualquier pantalla.
+
 ## 1.15.1 (build 22) - 2026-12-22
 - WhatsApp: con más de una foto no se manda EXTRA_TEXT (WhatsApp lo ponía como pie en cada foto). El texto se copia al portapapeles y se avisa para pegarlo. Con una sola foto, el texto va como pie como antes.
 
