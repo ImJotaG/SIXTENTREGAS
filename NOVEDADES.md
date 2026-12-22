@@ -5,6 +5,9 @@ En cada versión nueva se agrega arriba una sección `## X.Y.Z` (igual que `appV
 con las mejoras en frases cortas y simples, una por línea con `- `. Sin detalles técnicos.
 Si alguien se salteó versiones, ve las mejoras de todas las que le faltan.
 
+## 1.15.1
+- WhatsApp: las fotos van sin texto (antes cada foto llevaba el mismo texto). El texto queda copiado para pegarlo una vez después de las fotos.
+
 ## 1.15.0
 - Devolución (en los tres puntitos, todas las oficinas): ponés la matrícula del auto que vuelve, se busca el contrato y las fotos quedan en su carpeta, dentro de "Devolución" con la fecha. Así se ve cómo salió y cómo volvió.
 

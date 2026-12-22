@@ -73,14 +73,14 @@ object Compartir {
      * Abre WhatsApp con las fotos. Con número: en el chat del cliente (si ese WhatsApp lo permite).
      * Sin número: WhatsApp pide elegir el chat. Devuelve false si no hay WhatsApp.
      */
-    fun mandar(ctx: Context, paquete: String, fotos: List<File>, numero: String?, texto: String): Boolean {
+    fun mandar(ctx: Context, paquete: String, fotos: List<File>, numero: String?, texto: String?): Boolean {
         val aut = "${ctx.packageName}.archivos"
         val uris = ArrayList<Uri>(fotos.map { FileProvider.getUriForFile(ctx, aut, it) })
         val i = Intent(if (uris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
             type = "image/jpeg"
             setPackage(paquete)
             if (uris.size == 1) putExtra(Intent.EXTRA_STREAM, uris[0]) else putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-            putExtra(Intent.EXTRA_TEXT, texto)
+            if (texto != null) putExtra(Intent.EXTRA_TEXT, texto)   // sin texto con varias fotos: WhatsApp se lo pondría a cada una
             if (numero != null) putExtra("jid", "$numero@s.whatsapp.net")   // abre directo el chat de ese número
             clipData = ClipData.newRawUri("fotos", uris[0]).also { c -> uris.drop(1).forEach { c.addItem(ClipData.Item(it)) } }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)

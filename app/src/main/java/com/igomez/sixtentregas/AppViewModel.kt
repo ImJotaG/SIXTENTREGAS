@@ -521,13 +521,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val tel = runCatching { withTimeout(60_000) { server.telefono(c.contrato) } }.getOrDefault("")
             val num = Compartir.numero(tel)
-            if (num != null) Compartir.copiar(ctx, "+$num")
             val texto = "Fotos de la entrega del vehículo ${c.mat} (contrato ${c.contrato}). Sixt Uruguay."
-            val ok = Compartir.mandar(ctx, pkg, fotos, num, texto)
+            // WhatsApp le pone el texto a CADA foto: con varias fotos se mandan solas y el texto queda copiado para pegarlo una vez
+            val varias = fotos.size > 1
+            if (varias) Compartir.copiar(ctx, texto) else if (num != null) Compartir.copiar(ctx, "+$num")
+            val ok = Compartir.mandar(ctx, pkg, fotos, num, if (varias) null else texto)
             whatsappDe = null
             message = when {
                 !ok -> "No se pudo abrir WhatsApp"
-                num == null -> "El contrato no tiene teléfono: elegí el chat del cliente en WhatsApp"
+                num == null -> "El contrato no tiene teléfono: elegí el chat del cliente en WhatsApp" + if (varias) ". El texto quedó copiado para pegarlo." else ""
+                varias -> "El texto quedó copiado: después de mandar las fotos, mantené apretado y pegalo"
                 else -> null
             }
         }

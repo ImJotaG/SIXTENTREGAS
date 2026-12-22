@@ -1,5 +1,8 @@
 # Historial de versiones
 
+## 1.15.1 (build 22) - 2026-12-22
+- WhatsApp: con más de una foto no se manda EXTRA_TEXT (WhatsApp lo ponía como pie en cada foto). El texto se copia al portapapeles y se avisa para pegarlo. Con una sola foto, el texto va como pie como antes.
+
 ## 1.15.0 (build 21) - 2026-12-21
 - Devolución: misma pantalla y lógica que Ingreso a taller (matrícula, búsqueda en segundo plano, fotos que esperan el contrato, número a mano si no aparece). Para todas las oficinas.
   - Busca contratos abiertos, a facturar y, si no hay, cerrados (el más nuevo) con ?a=buscar&tipo=devolucion.
