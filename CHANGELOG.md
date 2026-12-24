@@ -1,5 +1,15 @@
 # Historial de versiones
 
+## 1.17.0 (build 24) - 2026-12-24
+- Devolución definitiva (menú, por ahora solo con vm.esBeta): misma pantalla que Devolución (matrícula, búsqueda tipo=devolucion),
+  fotos a Drive > carpeta del contrato > "Devolución definitiva dd-MM-yyyy" (marca _DEFIN_), nota tipo=devolucion (solo historial).
+  - Cada foto guarda además una copia de 1280 px en filesDir/definitiva/<MAT> para el mail.
+  - Al terminar: pantalla del mail. ?a=empresas&cliente= trae la planilla de mails (servidor) y las parecidas al cliente;
+    si el parecido es claro queda elegida. Destinatarios editables, comentario opcional, copia fija administracion@ y multas@.
+  - El mail lo arma y manda el servidor (POST a=definitiva multipart, máx. 20 fotos) con la cuenta de RentWork.
+    DefinitivaWorker lo manda cuando hay señal, reintenta y avisa con una notificación si salió o no. clave evita mandarlo dos veces.
+  - Modo pruebas: "Mail de devolución definitiva" con las fotos de prueba; el servidor lo manda solo al mail del celular.
+
 ## 1.16.0 (build 23) - 2026-12-22
 - Modo pruebas (menú > Pruebas), solo si la cuenta del celular es ignacio.gomez@...:
   - Contrato de mentira PRUEBA (TEST001): cámara y galería de verdad, fotos a la carpeta PRUEBA de Drive, sin nota al servidor ni a CarFlow.

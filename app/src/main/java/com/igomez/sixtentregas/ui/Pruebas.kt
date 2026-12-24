@@ -48,6 +48,7 @@ fun PruebasScreen(vm: AppViewModel) {
     var tel by remember { mutableStateOf(vm.prefs.pruebaTel.orEmpty()) }
     var contrato by remember { mutableStateOf("") }
     var mat by remember { mutableStateOf("") }
+    var cliente by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize()) {
         TopBar("Pruebas", subtitle = "Solo para vos. Nada de acá toca CarFlow.", onBack = vm::abrirLista)
@@ -87,6 +88,15 @@ fun PruebasScreen(vm: AppViewModel) {
                     OutlinedButton(onClick = { vm.probarMatricula(mat, "devolucion") }, enabled = mat.length == 7 && !vm.pruebaCargando, shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.padding(top = 8.dp)) { Text("Devol.") }
                 }
+            }
+
+            Seccion("Mail de devolución definitiva", "Lo arma igual que el de verdad (empresa de la planilla, texto, fotos de prueba), pero te llega solo a vos: ${vm.prefs.email}.") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(cliente, { cliente = it.take(60) }, singleLine = true, label = { Text("Cliente como en CarFlow") },
+                        placeholder = { Text("SECURITAS URUGUAY SA") }, modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = { vm.probarDefinitiva(cliente) }, shape = RoundedCornerShape(12.dp), modifier = Modifier.padding(top = 8.dp)) { Text("Probar") }
+                }
+                if (vm.fotosPrueba == 0) Text("Sin fotos de prueba el mail va sin adjuntos: sacá algunas arriba.", fontSize = 12.sp, color = Gris)
             }
 
             Seccion("Notificaciones", "Muestra los avisos como les llegan a los auxiliares.") {

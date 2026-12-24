@@ -296,6 +296,8 @@ fun ListaScreen(vm: AppViewModel) {
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Color.White) {
                     DropdownMenuItem(text = { Text("Buscar por número de contrato") }, onClick = { menu = false; vm.abrirManual() })
                     DropdownMenuItem(text = { Text("Devolución") }, onClick = { menu = false; vm.abrirDevolucion() })
+                    // en prueba: solo en el celular de ignacio.gomez hasta probarlo con la planilla y el mail de verdad
+                    if (vm.esBeta) DropdownMenuItem(text = { Text("Devolución definitiva") }, onClick = { menu = false; vm.abrirDefinitiva() })
                     if (vm.habilitadoTaller) DropdownMenuItem(text = { Text("Ingreso a taller") }, onClick = { menu = false; vm.abrirTaller() })
                     DropdownMenuItem(text = { Text("WiFi") }, onClick = { menu = false; abrirWifi(ctx) })
                     if (vm.auxActual != null) DropdownMenuItem(text = { Text("Cambiar de auxiliar") }, onClick = { menu = false; vm.cambiarAux() })
@@ -591,7 +593,8 @@ fun TallerScreen(vm: AppViewModel) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        if (vm.esDevolucion) TopBar("Devolución", subtitle = "Fotos de cómo vuelve el auto, en la carpeta del contrato", onBack = vm::abrirLista)
+        if (vm.esDefinitiva) TopBar("Devolución definitiva", subtitle = "Fotos en Drive y mail a la empresa", onBack = vm::abrirLista)
+        else if (vm.esDevolucion) TopBar("Devolución", subtitle = "Fotos de cómo vuelve el auto, en la carpeta del contrato", onBack = vm::abrirLista)
         else TopBar("Ingreso a taller", subtitle = "Fotos del estado del auto al entrar a service", onBack = vm::abrirLista)
         HorizontalDivider(color = Linea)
         Column(Modifier.fillMaxWidth().padding(20.dp).weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {

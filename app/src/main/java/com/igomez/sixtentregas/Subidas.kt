@@ -47,7 +47,8 @@ object Subidas {
     /** Las fotos de ingreso a taller llevan _TALLER_ en el nombre y van a una subcarpeta dentro de la del contrato */
     const val MARCA_TALLER = "_TALLER_"
     const val MARCA_DEVOL = "_DEVOL_"     // devolución: fotos de cómo volvió el auto
-    private val PREFIJOS = mapOf(MARCA_TALLER to "Ingreso a service ", MARCA_DEVOL to "Devolución ")
+    const val MARCA_DEFIN = "_DEFIN_"     // devolución definitiva: además se manda el mail a la empresa
+    private val PREFIJOS = mapOf(MARCA_TALLER to "Ingreso a service ", MARCA_DEVOL to "Devolución ", MARCA_DEFIN to "Devolución definitiva ")
     /** Fotos que no son de entrega (ingreso a taller o devolución): van a una subcarpeta y no cuentan como fotos de entrega */
     fun esTaller(nombre: String) = PREFIJOS.keys.any { nombre.contains(it) }
     fun marcaDe(nombre: String) = PREFIJOS.keys.firstOrNull { nombre.contains(it) }

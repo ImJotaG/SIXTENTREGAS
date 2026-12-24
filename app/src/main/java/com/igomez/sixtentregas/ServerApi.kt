@@ -3,6 +3,10 @@ package com.igomez.sixtentregas
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.asRequestBody
+import java.io.File
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -16,6 +20,10 @@ data class Contrato(val contrato: String, val mat: String, val modelo: String, v
 data class Auxiliar(val id: String, val nombre: String, val codigo: String, val hash: String)
 
 class ServerError(message: String) : Exception(message)
+
+/** Devolución definitiva: una empresa de la planilla de mails */
+data class Empresa(val id: String, val nombre: String, val corto: String, val mails: List<String>, val nota: String, val noGrato: Boolean)
+data class Empresas(val lista: List<Empresa>, val sugeridas: List<String>, val segura: Boolean, val fijos: List<String>, val fecha: String?)
 
 /** Para las notificaciones: contratos que salieron sin fotos y mensajes del panel */
 data class Mensaje(val id: String, val texto: String, val por: String)
@@ -86,6 +94,31 @@ class ServerApi(private val token: suspend (force: Boolean) -> String) {
         val v = j.optString("version").takeIf { it.isNotBlank() && it != "null" } ?: return null
         val url = j.optString("url").takeIf { it.startsWith("http") } ?: return null
         return VersionNueva(v, url, j.optLong("tam"))
+    }
+
+    /** Devolución definitiva: empresas de la planilla y cuáles se parecen al cliente del contrato */
+    suspend fun empresas(cliente: String): Empresas {
+        val j = get("empresas", "cliente" to cliente)
+        val a = j.optJSONArray("empresas")
+        val lista = (0 until (a?.length() ?: 0)).map { i -> a!!.getJSONObject(i).let { e ->
+            val m = e.optJSONArray("mails")
+            Empresa(e.getString("id"), e.optString("nombre"), e.optString("corto").ifBlank { e.optString("nombre") },
+                (0 until (m?.length() ?: 0)).map { m!!.getString(it) }, e.optString("nota"), e.optBoolean("nograto"))
+        } }
+        val s = j.optJSONArray("sugeridas"); val f = j.optJSONArray("fijos")
+        return Empresas(lista, (0 until (s?.length() ?: 0)).map { s!!.getString(it) }, j.optBoolean("segura"),
+            (0 until (f?.length() ?: 0)).map { f!!.getString(it) }, j.optString("fecha").takeIf { it.isNotBlank() && it != "null" })
+    }
+
+    /** Devolución definitiva: manda el mail con las fotos (lo manda el servidor). Devuelve la respuesta tal cual (ok / reintentar). */
+    suspend fun definitiva(campos: Map<String, String>, fotos: List<File>): JSONObject {
+        val jpg = "image/jpeg".toMediaType()
+        return call { t ->
+            val b = MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("a", "definitiva")
+            campos.forEach { (k, v) -> b.addFormDataPart(k, v) }
+            fotos.forEach { b.addFormDataPart("fotos[]", it.name, it.asRequestBody(jpg)) }
+            Request.Builder().url(BuildConfig.SERVER_URL).post(b.build()).auth(t).build()
+        }
     }
 
     // ---------- internos ----------

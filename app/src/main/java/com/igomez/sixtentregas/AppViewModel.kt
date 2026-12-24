@@ -47,6 +47,7 @@ sealed interface Screen {
     data class Camara(val c: Contrato) : Screen
     data object Credits : Screen
     data object Pruebas : Screen             // modo pruebas: solo para ignacio.gomez
+    data object Definitiva : Screen          // devolución definitiva: el mail a la empresa
 }
 
 class UserError(message: String) : Exception(message)
@@ -347,11 +348,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     val habilitadoTaller: Boolean get() = prefs.oficina?.split(',')?.contains("ONE") == true
-    /** "taller" = Ingreso a taller (solo CarONE) · "devolucion" = fotos de cómo volvió el auto (todas las oficinas) */
+    /** "taller" = Ingreso a taller (solo CarONE) · "devolucion" = fotos de cómo volvió el auto · "definitiva" = devolución definitiva (+ mail a la empresa) */
     var tallerModo by mutableStateOf("taller"); private set
     val esDevolucion get() = tallerModo == "devolucion"
-    private val marcaModo get() = if (esDevolucion) Subidas.MARCA_DEVOL else Subidas.MARCA_TALLER
-    private val textoModo get() = if (esDevolucion) "devolución" else "ingreso a taller"
+    val esDefinitiva get() = tallerModo == "definitiva"
+    private val marcaModo get() = when (tallerModo) { "devolucion" -> Subidas.MARCA_DEVOL; "definitiva" -> Subidas.MARCA_DEFIN; else -> Subidas.MARCA_TALLER }
+    private val textoModo get() = when (tallerModo) { "devolucion" -> "devolución"; "definitiva" -> "devolución definitiva"; else -> "ingreso a taller" }
+    /** Cómo busca el servidor en CarFlow (la definitiva busca igual que la devolución) y con qué tipo queda en el historial */
+    private val tipoServidor get() = if (tallerModo == "taller") "taller" else "devolucion"
     var tallerMat by mutableStateOf(""); private set
     var tallerBusqueda by mutableStateOf<BusquedaTaller?>(null); private set
     var tallerPedirNumero by mutableStateOf(false); private set   // no apareció el contrato: se pide a mano al terminar
@@ -360,6 +364,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var tallerEspera = 0      // fotos sacadas antes de saber el contrato
 
     fun abrirDevolucion() { abrirTaller("devolucion") }
+    fun abrirDefinitiva() { abrirTaller("definitiva") }
     fun abrirTaller(modo: String = "taller") {
         tallerModo = modo
         detenerAuto()
@@ -376,7 +381,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         tallerBusqueda = BusquedaTaller.Buscando
         tallerJob = viewModelScope.launch {
             val r = try {
-                val l = withTimeout(120_000) { server.buscarMatricula(m, tallerModo) }
+                val l = withTimeout(120_000) { server.buscarMatricula(m, tipoServidor) }
                 if (l.isEmpty()) BusquedaTaller.NoEncontrado("No hay contrato abierto de $m en CarFlow")
                 else BusquedaTaller.Encontrado(l[0], l.size - 1)
             } catch (e: kotlinx.coroutines.CancellationException) { throw e
@@ -392,6 +397,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!Regex("[A-Z]{3}\\d{4}").matches(tallerMat)) { message = "La matrícula es 3 letras y 4 números"; return }
         tallerEspera = 0
         Subidas.borrarEspera(ctx, tallerMat)
+        if (esDefinitiva) Definitiva.empezar(ctx, tallerMat)
         val e = tallerBusqueda as? BusquedaTaller.Encontrado
         val sub = Subidas.nombreSubcarpeta(marca = marcaModo)
         abrirCamara(e?.c?.copy(taller = sub) ?: Contrato("", tallerMat, "", "", "", taller = sub))
@@ -430,6 +436,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun fotoTaller(c: Contrato, foto: Uri, n: Int) = viewModelScope.launch {
         try {
+            if (esDefinitiva) Definitiva.guardarCopia(ctx, foto, tallerMat, n)   // antes: la cola borra la original
             val nro = contratoTaller()
             if (nro != null) Subidas.agregar(ctx, foto, nro, tallerMat, n, auxActual?.codigo ?: "", marca = marcaModo)
             else { Subidas.agregarEspera(ctx, foto, tallerMat, n); tallerEspera++
@@ -452,12 +459,103 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             if (tallerEspera > 0) { Subidas.soltarEspera(ctx, tallerMat, nro, auxActual?.codigo ?: "", 0, marcaModo); tallerEspera = 0 }
-            Subidas.encolarNota(ctx, nro, tallerMat, prefs.auxId ?: "", n, prefs.oficina?.substringBefore(',') ?: "", tipo = tallerModo)
+            Subidas.encolarNota(ctx, nro, tallerMat, prefs.auxId ?: "", n, prefs.oficina?.substringBefore(',') ?: "", tipo = tipoServidor)
         }
         message = "$n foto${if (n == 1) "" else "s"} de $textoModo ($tallerMat, contrato $nro): se suben solas"
         prefs.auxDesde = System.currentTimeMillis()
+        val auxDef = prefs.auxId ?: ""
         if (pedirDeNuevo) { pedirDeNuevo = false; prefs.auxId = null; prefs.auxDesde = 0L; auxCambio++ }
+        if (esDefinitiva) {
+            val e = (tallerBusqueda as? BusquedaTaller.Encontrado)?.c
+            abrirMailDefinitiva(DefDatos(nro, tallerMat, e?.cliente.orEmpty(), e?.modelo.orEmpty(), auxDef))
+            return
+        }
         abrirLista()
+    }
+
+    // =============== DEVOLUCIÓN DEFINITIVA: MAIL A LA EMPRESA ===============
+    // La empresa sale de la planilla de mails (la lee el servidor); el auxiliar confirma a quién va y lo manda.
+    // Copia siempre a administracion@ y multas@. El mail sale del servidor apenas hay señal.
+
+    data class DefDatos(val contrato: String, val mat: String, val cliente: String, val modelo: String, val aux: String, val prueba: Boolean = false)
+    var defDatos by mutableStateOf<DefDatos?>(null); private set
+    var defEmpresas by mutableStateOf<Empresas?>(null); private set
+    var defCargando by mutableStateOf(false); private set
+    var defError by mutableStateOf<String?>(null); private set
+    var defElegida by mutableStateOf<Empresa?>(null); private set
+    var defNombreLibre by mutableStateOf("")          // si la empresa no está en la planilla
+    val defPara = androidx.compose.runtime.mutableStateListOf<String>()
+    var defComentario by mutableStateOf("")
+    var defFotos by mutableStateOf(0); private set
+
+    private fun abrirMailDefinitiva(d: DefDatos) {
+        defDatos = d; defElegida = null; defNombreLibre = d.cliente; defPara.clear(); defComentario = ""
+        defFotos = Definitiva.fotos(ctx, d.mat).size
+        screen = Screen.Definitiva
+        cargarEmpresas()
+    }
+
+    fun cargarEmpresas() {
+        val d = defDatos ?: return
+        defCargando = true; defError = null
+        viewModelScope.launch {
+            try {
+                val e = server.empresas(d.cliente)
+                defEmpresas = e
+                // si el parecido es claro, queda elegida (el auxiliar la puede cambiar)
+                if (defElegida == null && e.segura) e.lista.firstOrNull { it.id == e.sugeridas.firstOrNull() }?.let { elegirEmpresa(it) }
+            } catch (ex: Exception) { defError = "No se pudo leer la planilla de mails: ${errorText(ex)}" }
+            defCargando = false
+        }
+    }
+
+    fun elegirEmpresa(e: Empresa?) {
+        defElegida = e
+        defPara.clear()
+        if (e != null) { defPara.addAll(e.mails); defNombreLibre = e.corto }
+    }
+
+    fun sacarMail(m: String) { defPara.remove(m) }
+    fun agregarMail(raw: String): Boolean {
+        val m = raw.trim().lowercase()
+        if (!Regex("[a-z0-9._%+\\-]+@[a-z0-9\\-]+(\\.[a-z0-9\\-]+)+").matches(m)) { message = "Ese mail no está bien escrito"; return false }
+        if (m !in defPara) defPara.add(m)
+        return true
+    }
+
+    fun enviarDefinitiva() {
+        val d = defDatos ?: return
+        val empresa = defElegida?.corto ?: defNombreLibre.trim()
+        if (empresa.isEmpty()) { message = "Elegí la empresa"; return }
+        if (defPara.isEmpty()) { message = "Falta a quién mandarlo"; return }
+        val j = JSONObject().put("clave", "${d.mat}_${System.currentTimeMillis()}").put("contrato", d.contrato).put("mat", d.mat)
+            .put("ofi", prefs.oficina?.substringBefore(',') ?: "").put("aux", d.aux).put("empresa", defElegida?.id ?: "")
+            .put("empresa_txt", empresa).put("para", defPara.joinToString(",")).put("comentario", defComentario.trim())
+            .put("prueba", if (d.prueba) "1" else "")
+        Definitiva.encolar(ctx, d.mat, j)
+        message = if (d.prueba) "Mail de prueba: te llega a ${prefs.email}"
+                  else if (conectado) "El mail a $empresa sale en un momento" else "Sin señal: el mail a $empresa sale solo cuando vuelva"
+        defDatos = null
+        if (d.prueba) { screen = Screen.Pruebas; return }
+        abrirLista()
+    }
+
+    /** Salir sin mandar el mail (las fotos ya están en Drive) */
+    fun descartarDefinitiva() {
+        defDatos?.let { if (!it.prueba) Definitiva.borrar(ctx, it.mat) }
+        val prueba = defDatos?.prueba == true
+        defDatos = null
+        if (prueba) screen = Screen.Pruebas else abrirLista()
+    }
+
+    /** Modo pruebas: el mismo mail con las fotos de prueba, pero solo al mail de este celular */
+    fun probarDefinitiva(cliente: String) {
+        viewModelScope.launch {
+            val fs = Compartir.fotos(ctx, PRUEBA).take(4)
+            Definitiva.borrar(ctx, "TEST001")
+            withContext(Dispatchers.IO) { fs.forEachIndexed { i, f -> Definitiva.guardarCopia(ctx, Uri.fromFile(f), "TEST001", i + 1) } }
+            abrirMailDefinitiva(DefDatos(PRUEBA, "TEST001", cliente.ifBlank { "SECURITAS URUGUAY SA" }, "Auto de prueba", prefs.auxId ?: "", prueba = true))
+        }
     }
 
     fun contratoManual(numero: String) {
@@ -508,6 +606,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun refrescarFotosLocales() {
         viewModelScope.launch(Dispatchers.IO) {
             Compartir.limpiar(ctx)
+            Definitiva.limpiar(ctx)
             val s = contratos.map { it.contrato }.filter { Compartir.hayFotos(ctx, it) }.toSet()
             withContext(Dispatchers.Main) { fotosLocales = s }
         }
@@ -700,6 +799,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val n = fotosSesion
                 try {
                     if (c.taller.isNotEmpty()) {
+                        if (esDefinitiva) Definitiva.guardarCopia(ctx, u, tallerMat, n)
                         val nro = contratoTaller()
                         if (nro != null) Subidas.agregar(ctx, u, nro, tallerMat, n, auxActual?.codigo ?: "", marca = marcaModo)
                         else { Subidas.agregarEspera(ctx, u, tallerMat, n); tallerEspera++ }

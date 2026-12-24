@@ -70,6 +70,7 @@ fun AppRoot(vm: AppViewModel, activity: Activity) {
                 )
                 Screen.Credits -> CreditsScreen(onBack = vm::closeCredits)
                 Screen.Pruebas -> PruebasScreen(vm)
+                Screen.Definitiva -> DefinitivaScreen(vm)
             }
         }
         // "¿Quién sos?" antes de la cámara: desde cualquier pantalla (lista, contrato a mano, ingreso a taller)

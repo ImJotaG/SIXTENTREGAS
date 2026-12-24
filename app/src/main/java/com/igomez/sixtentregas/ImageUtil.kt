@@ -17,13 +17,16 @@ object ImageUtil {
     private const val MAX_SIDE = 2560
     private const val QUALITY = 88
 
-    fun compress(context: Context, uri: Uri): ByteArray {
+    fun compress(context: Context, uri: Uri): ByteArray = compress(context, uri, MAX_SIDE, QUALITY)
+
+    /** Para mandar por mail: más chica (lado mayor y calidad a elección) */
+    fun compress(context: Context, uri: Uri, maxSide: Int, quality: Int): ByteArray {
         val cr = context.contentResolver
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         var sample = 1
-        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
+        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
 
         val bmp = cr.openInputStream(uri)?.use {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
@@ -34,7 +37,7 @@ object ImageUtil {
         }.getOrDefault(0)
 
         val longSide = max(bmp.width, bmp.height)
-        val scale = if (longSide > MAX_SIDE) MAX_SIDE.toFloat() / longSide else 1f
+        val scale = if (longSide > maxSide) maxSide.toFloat() / longSide else 1f
         val finalBmp = if (scale < 1f || rotation != 0) {
             val m = Matrix().apply {
                 if (scale < 1f) postScale(scale, scale)
@@ -44,7 +47,7 @@ object ImageUtil {
         } else bmp
 
         val bytes = ByteArrayOutputStream().use {
-            finalBmp.compress(Bitmap.CompressFormat.JPEG, QUALITY, it)
+            finalBmp.compress(Bitmap.CompressFormat.JPEG, quality, it)
             it.toByteArray()
         }
         if (finalBmp !== bmp) finalBmp.recycle()
