@@ -1,5 +1,15 @@
 package com.igomez.sixtentregas.ui
 
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
@@ -281,11 +291,55 @@ fun ListaScreen(vm: AppViewModel) {
     BackHandler { }   // modo app: atrás no saca de la app
     var elegido by remember { mutableStateOf<Contrato?>(null) }
     val lista = vm.contratosFiltrados()
+    val cajon = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    fun ir(accion: () -> Unit) { scope.launch { cajon.close() }; accion() }
+    if (cajon.isOpen) BackHandler { scope.launch { cajon.close() } }
 
-    Column(Modifier.fillMaxSize()) {
+    ModalNavigationDrawer(
+        drawerState = cajon, gesturesEnabled = true, scrimColor = Color.Black.copy(alpha = 0.32f),
+        drawerContent = {
+            ModalDrawerSheet(drawerContainerColor = Color.White, drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp), modifier = Modifier.width(300.dp)) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 18.dp)) {
+                    // cabecera: logo de la app, oficina y auxiliar
+                    Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(Naranja), contentAlignment = Alignment.Center) {
+                            Icon(painterResource(R.drawable.ic_camera), null, tint = Color.White, modifier = Modifier.size(24.dp))
+                        }
+                        Column(Modifier.padding(start = 12.dp)) {
+                            Text("Sixt Entregas", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Tinta)
+                            Text(vm.prefs.oficinaNombre ?: "", fontSize = 12.5.sp, color = Gris, maxLines = 2)
+                        }
+                    }
+                    vm.auxActual?.let { Text("Usando: ${it.nombre}", fontSize = 13.sp, color = Naranja, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, top = 10.dp)) }
+                    HorizontalDivider(Modifier.padding(vertical = 14.dp), color = Linea)
+
+                    MenuTitulo("Fotos")
+                    MenuItem(rememberVectorPainter(Icons.Default.Search), "Buscar por número de contrato") { ir(vm::abrirManual) }
+                    MenuItem(painterResource(R.drawable.ic_devolucion), "Devolución") { ir(vm::abrirDevolucion) }
+                    // en prueba: solo en el celular de ignacio.gomez hasta probarlo con la planilla y el mail de verdad
+                    if (vm.esBeta) MenuItem(rememberVectorPainter(Icons.Default.Email), "Devolución definitiva") { ir(vm::abrirDefinitiva) }
+                    if (vm.habilitadoTaller) MenuItem(rememberVectorPainter(Icons.Default.Build), "Ingreso a taller") { ir { vm.abrirTaller() } }
+
+                    MenuTitulo("Celular")
+                    MenuItem(painterResource(R.drawable.ic_wifi), "WiFi") { ir { abrirWifi(ctx) } }
+                    if (vm.auxActual != null) MenuItem(rememberVectorPainter(Icons.Default.Person), "Cambiar de auxiliar") { ir(vm::cambiarAux) }
+                    MenuItem(rememberVectorPainter(Icons.Default.Settings), "Configurar (con clave)") { ir(vm::abrirConfiguracion) }
+                    if (!esInicio(ctx)) MenuItem(rememberVectorPainter(Icons.Default.Home), "Usar como pantalla de inicio") { ir { abrirAjusteInicio(ctx) } }
+                    else MenuItem(painterResource(R.drawable.ic_salir), "Salir del modo app (con clave)") { ir { salir = true } }
+
+                    if (vm.esBeta) { MenuTitulo("Solo para vos"); MenuItem(painterResource(R.drawable.ic_pruebas), "Pruebas", Naranja) { ir(vm::abrirPruebas) } }
+                    HorizontalDivider(Modifier.padding(vertical = 12.dp), color = Linea)
+                    MenuItem(rememberVectorPainter(Icons.Default.Info), "Créditos") { ir(vm::openCredits) }
+                }
+            }
+        }
+    ) {
+    Column(Modifier.fillMaxSize().background(Color.White)) {
         // encabezado
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+        Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 8.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { scope.launch { cajon.open() } }) { Icon(painterResource(R.drawable.ic_menu), "Menú", tint = Tinta) }
+            Column(Modifier.weight(1f).padding(start = 4.dp)) {
                 Text("Entregas de hoy", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Tinta)
                 Text(
                     (vm.prefs.oficinaNombre ?: "") + (vm.actualizadoA?.let { "  ·  actualizado $it" } ?: ""),
@@ -294,23 +348,6 @@ fun ListaScreen(vm: AppViewModel) {
                 vm.auxActual?.let { Text("Usando: ${it.nombre}", fontSize = 13.sp, color = Naranja, fontWeight = FontWeight.SemiBold) }
             }
             IconButton(onClick = { vm.refrescar() }, enabled = !vm.cargandoLista) { Icon(Icons.Default.Refresh, "Actualizar", tint = Tinta) }
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Menú", tint = Tinta) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Color.White) {
-                    DropdownMenuItem(text = { Text("Buscar por número de contrato") }, onClick = { menu = false; vm.abrirManual() })
-                    DropdownMenuItem(text = { Text("Devolución") }, onClick = { menu = false; vm.abrirDevolucion() })
-                    // en prueba: solo en el celular de ignacio.gomez hasta probarlo con la planilla y el mail de verdad
-                    if (vm.esBeta) DropdownMenuItem(text = { Text("Devolución definitiva") }, onClick = { menu = false; vm.abrirDefinitiva() })
-                    if (vm.habilitadoTaller) DropdownMenuItem(text = { Text("Ingreso a taller") }, onClick = { menu = false; vm.abrirTaller() })
-                    DropdownMenuItem(text = { Text("WiFi") }, onClick = { menu = false; abrirWifi(ctx) })
-                    if (vm.auxActual != null) DropdownMenuItem(text = { Text("Cambiar de auxiliar") }, onClick = { menu = false; vm.cambiarAux() })
-                    DropdownMenuItem(text = { Text("Configurar (con clave)") }, onClick = { menu = false; vm.abrirConfiguracion() })
-                    if (!esInicio(ctx)) DropdownMenuItem(text = { Text("Usar como pantalla de inicio") }, onClick = { menu = false; abrirAjusteInicio(ctx) })
-                    else DropdownMenuItem(text = { Text("Salir del modo app (con clave)") }, onClick = { menu = false; salir = true })
-                    if (vm.esBeta) DropdownMenuItem(text = { Text("Pruebas", color = Naranja, fontWeight = FontWeight.SemiBold) }, onClick = { menu = false; vm.abrirPruebas() })
-                    DropdownMenuItem(text = { Text("Créditos") }, onClick = { menu = false; vm.openCredits() })
-                }
-            }
         }
 
         // buscador por matrícula
@@ -375,9 +412,10 @@ fun ListaScreen(vm: AppViewModel) {
                     .background(if (total > 0) Color(0xFFFDECEC) else Color(0xFFDCFCE7)).clickable(enabled = total > 0) { vm.verEncargado = true }.padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val donde = ofis.joinToString(" + ") { it.nombre }
                 Text(
-                    if (total == 0) "Tu oficina tiene todas las fotos al día"
-                    else "Tu oficina tiene $total contrato${if (total == 1) "" else "s"} sin fotos",
+                    if (total == 0) "$donde: todas las fotos al día (últimos 7 días)"
+                    else "$donde: $total contrato${if (total == 1) "" else "s"} sin fotos en los últimos 7 días",
                     fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (total > 0) Rojo else Color(0xFF15803D), modifier = Modifier.weight(1f)
                 )
                 if (total > 0) Text("Ver quién", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Rojo)
@@ -415,6 +453,8 @@ fun ListaScreen(vm: AppViewModel) {
         }
         PoweredBy(vm::openCredits)
     }
+
+    }   // fin del cajón
 
     if (salir) SalirDialog(vm, onCerrar = { salir = false })
 
@@ -926,7 +966,7 @@ fun EncargadoDialog(ofis: List<com.igomez.sixtentregas.OfiEncargado>, onClose: (
         title = { Text("Sin fotos en tu oficina", fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Contratos de hoy y ayer que todavía no tienen fotos.", fontSize = 13.sp, color = Gris)
+                Text("Contratos de los últimos 7 días que todavía no tienen fotos.", fontSize = 13.sp, color = Gris)
                 // resumen por quién lo sacó
                 val porQuien = ofis.flatMap { it.faltan }.groupingBy { it.quien ?: "Sin dato" }.eachCount().entries.sortedByDescending { it.value }
                 if (porQuien.isNotEmpty()) Text(porQuien.joinToString("  ·  ") { "${it.key} ${it.value}" }, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Tinta)
@@ -948,4 +988,24 @@ fun EncargadoDialog(ofis: List<com.igomez.sixtentregas.OfiEncargado>, onClose: (
         },
         confirmButton = { TextButton(onClick = onClose) { Text("Cerrar", color = Tinta) } }
     )
+}
+
+
+@Composable
+private fun MenuTitulo(t: String) {
+    Text(t.uppercase(), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Gris, letterSpacing = 0.6.sp,
+        modifier = Modifier.padding(start = 24.dp, top = 10.dp, bottom = 4.dp))
+}
+
+@Composable
+private fun MenuItem(icono: androidx.compose.ui.graphics.painter.Painter, texto: String, color: Color = Tinta, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(if (color == Tinta) Color(0xFFF4F4F6) else NaranjaSuave), contentAlignment = Alignment.Center) {
+            Icon(icono, null, tint = if (color == Tinta) Tinta else color, modifier = Modifier.size(19.dp))
+        }
+        Text(texto, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = color, modifier = Modifier.padding(start = 14.dp))
+    }
 }

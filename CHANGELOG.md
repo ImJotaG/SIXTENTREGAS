@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 1.19.0 (build 26) - 2026-12-25
+- Lista: el menú de tres puntos pasa a un ModalNavigationDrawer (botón hamburguesa a la izquierda o deslizando), con secciones
+  Fotos / Celular / Solo para vos y un ícono por opción (vectores nuevos: ic_menu, ic_devolucion, ic_wifi, ic_salir, ic_pruebas).
+- Encargados: el servidor cuenta los últimos 7 días (comparte la caché del panel) y corta a ~50 s; readTimeout de 150 s
+  (antes la app cortaba a los 90 s y se quedaba con el resultado anterior). El banner nombra las oficinas.
+
 ## 1.18.0 (build 25) - 2026-12-25
 - Encargados de oficina (se cargan en el panel web, encargados.php, por mail de la cuenta): ?a=encargado al refrescar la lista
   (como mucho cada 5 minutos en el refresco automático). Banner rojo "Tu oficina tiene N contratos sin fotos" (verde si está al día);

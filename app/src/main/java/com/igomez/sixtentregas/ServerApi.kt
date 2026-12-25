@@ -38,7 +38,7 @@ class ServerApi(private val token: suspend (force: Boolean) -> String) {
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(90, TimeUnit.SECONDS)
+        .readTimeout(150, TimeUnit.SECONDS)   // encargados: el servidor puede tardar hasta ~1 minuto leyendo CarFlow
         .build()
 
     suspend fun oficinas(): List<Oficina> {

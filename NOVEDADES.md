@@ -5,6 +5,10 @@ En cada versión nueva se agrega arriba una sección `## X.Y.Z` (igual que `appV
 con las mejoras en frases cortas y simples, una por línea con `- `. Sin detalles técnicos.
 Si alguien se salteó versiones, ve las mejoras de todas las que le faltan.
 
+## 1.19.0
+- Menú nuevo: se abre con el botón de arriba a la izquierda o deslizando desde el borde, con un ícono para cada opción.
+- Encargados: ahora cuenta los últimos 7 días, como el panel, y dice de qué oficina es.
+
 ## 1.18.0
 - Encargados de oficina: arriba de la lista ven cuántos contratos de su oficina quedaron sin fotos, y al tocar, quién sacó cada uno.
 
