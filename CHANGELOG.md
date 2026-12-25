@@ -1,5 +1,10 @@
 # Historial de versiones
 
+## 1.18.0 (build 25) - 2026-12-25
+- Encargados de oficina (se cargan en el panel web, encargados.php, por mail de la cuenta): ?a=encargado al refrescar la lista
+  (como mucho cada 5 minutos en el refresco automático). Banner rojo "Tu oficina tiene N contratos sin fotos" (verde si está al día);
+  al tocarlo, EncargadoDialog con cada contrato (hoy y ayer), resumen y "Lo sacó: USUARIO" (Historia de CarFlow).
+
 ## 1.17.0 (build 24) - 2026-12-24
 - Devolución definitiva (menú, por ahora solo con vm.esBeta): misma pantalla que Devolución (matrícula, búsqueda tipo=devolucion),
   fotos a Drive > carpeta del contrato > "Devolución definitiva dd-MM-yyyy" (marca _DEFIN_), nota tipo=devolucion (solo historial).

@@ -30,6 +30,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -363,6 +366,24 @@ fun ListaScreen(vm: AppViewModel) {
             )
             if (vm.fallidas > 0) TextButton(onClick = vm::reintentarFallidas) { Text("Reintentar") }
         }
+
+        // encargados de oficina: lo que quedó sin fotos en su oficina
+        vm.encargado?.let { ofis ->
+            val total = ofis.sumOf { it.faltan.size }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (total > 0) Color(0xFFFDECEC) else Color(0xFFDCFCE7)).clickable(enabled = total > 0) { vm.verEncargado = true }.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (total == 0) "Tu oficina tiene todas las fotos al día"
+                    else "Tu oficina tiene $total contrato${if (total == 1) "" else "s"} sin fotos",
+                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (total > 0) Rojo else Color(0xFF15803D), modifier = Modifier.weight(1f)
+                )
+                if (total > 0) Text("Ver quién", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Rojo)
+            }
+        }
+        if (vm.verEncargado) vm.encargado?.let { EncargadoDialog(it) { vm.verEncargado = false } }
 
         if (vm.cargandoLista) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp), color = Naranja, trackColor = NaranjaSuave)
 
@@ -895,4 +916,36 @@ fun WifiAviso(texto: String, modifier: Modifier = Modifier) {
             shape = RoundedCornerShape(10.dp)
         ) { Text("Conectar WiFi", fontWeight = FontWeight.SemiBold) }
     }
+}
+
+/** Encargados: contratos de sus oficinas que quedaron sin fotos (hoy y ayer) y quién los sacó */
+@Composable
+fun EncargadoDialog(ofis: List<com.igomez.sixtentregas.OfiEncargado>, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose, containerColor = Color.White,
+        title = { Text("Sin fotos en tu oficina", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Contratos de hoy y ayer que todavía no tienen fotos.", fontSize = 13.sp, color = Gris)
+                // resumen por quién lo sacó
+                val porQuien = ofis.flatMap { it.faltan }.groupingBy { it.quien ?: "Sin dato" }.eachCount().entries.sortedByDescending { it.value }
+                if (porQuien.isNotEmpty()) Text(porQuien.joinToString("  ·  ") { "${it.key} ${it.value}" }, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Tinta)
+                ofis.filter { it.faltan.isNotEmpty() }.forEach { o ->
+                    if (ofis.size > 1) Text(o.nombre, fontWeight = FontWeight.Bold, color = Naranja, fontSize = 14.sp)
+                    o.faltan.forEach { f ->
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFF6F6F8)).padding(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(f.mat, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Tinta, modifier = Modifier.weight(1f))
+                                Text("Contrato ${f.contrato}", fontSize = 12.sp, color = Gris)
+                            }
+                            Text("${f.modelo}  ·  salió ${f.salida.takeLast(5)}${if (f.salida.length >= 10) " del " + f.salida.substring(8, 10) + "/" + f.salida.substring(5, 7) else ""}", fontSize = 12.5.sp, color = Gris)
+                            Text(if (f.quien != null) "Lo sacó: ${f.quien}" else "Lo sacó: todavía no se sabe", fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold, color = if (f.quien != null) Rojo else Gris)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Cerrar", color = Tinta) } }
+    )
 }

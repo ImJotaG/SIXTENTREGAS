@@ -286,7 +286,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun detenerAuto() { autoRefresh?.cancel(); autoRefresh = null }
 
+    // =============== ENCARGADOS DE OFICINA ===============
+    // Si la cuenta de este celular es encargada (se marca en el panel), ve cuántos contratos de su oficina quedaron sin fotos y quién los sacó.
+    var encargado by mutableStateOf<List<OfiEncargado>?>(null); private set
+    var verEncargado by mutableStateOf(false)
+    private var encargadoA = 0L
+    private var encargadoCargando = false
+
+    fun cargarEncargado(forzar: Boolean = false) {
+        if (encargadoCargando || (!forzar && System.currentTimeMillis() - encargadoA < 5 * 60_000)) return
+        encargadoCargando = true
+        viewModelScope.launch {
+            try { encargado = server.encargado(); encargadoA = System.currentTimeMillis() }
+            catch (_: Exception) { /* sin señal o servidor lento: queda lo último */ }
+            encargadoCargando = false
+        }
+    }
+
     fun refrescar(silencioso: Boolean = false) {
+        cargarEncargado(forzar = !silencioso)
         val ofi = prefs.oficina ?: return
         if (cargandoLista) return
         viewModelScope.launch {

@@ -23,6 +23,10 @@ class ServerError(message: String) : Exception(message)
 
 /** Devolución definitiva: una empresa de la planilla de mails */
 data class Empresa(val id: String, val nombre: String, val corto: String, val mails: List<String>, val nota: String, val noGrato: Boolean)
+/** Encargados de oficina: contratos de su oficina sin fotos y quién los sacó */
+data class Faltante(val contrato: String, val mat: String, val modelo: String, val cliente: String, val salida: String, val quien: String?)
+data class OfiEncargado(val ofi: String, val nombre: String, val faltan: List<Faltante>)
+
 data class Empresas(val lista: List<Empresa>, val sugeridas: List<String>, val segura: Boolean, val fijos: List<String>, val fecha: String?)
 
 /** Para las notificaciones: contratos que salieron sin fotos y mensajes del panel */
@@ -94,6 +98,20 @@ class ServerApi(private val token: suspend (force: Boolean) -> String) {
         val v = j.optString("version").takeIf { it.isNotBlank() && it != "null" } ?: return null
         val url = j.optString("url").takeIf { it.startsWith("http") } ?: return null
         return VersionNueva(v, url, j.optLong("tam"))
+    }
+
+    /** Si esta cuenta es encargada de oficina: lo que falta subir en sus oficinas. null si no es encargada. */
+    suspend fun encargado(): List<OfiEncargado>? {
+        val j = get("encargado")
+        if (!j.optBoolean("es")) return null
+        val a = j.optJSONArray("oficinas") ?: return emptyList()
+        return (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
+            val f = o.optJSONArray("faltan")
+            OfiEncargado(o.optString("ofi"), o.optString("nombre"), (0 until (f?.length() ?: 0)).map { k -> f!!.getJSONObject(k).let { x ->
+                Faltante(x.optString("contrato"), x.optString("mat"), x.optString("modelo"), x.optString("cliente"), x.optString("salida"),
+                    x.optString("quien").takeIf { it.isNotBlank() && it != "null" })
+            } })
+        } }
     }
 
     /** Devolución definitiva: empresas de la planilla y cuáles se parecen al cliente del contrato */
