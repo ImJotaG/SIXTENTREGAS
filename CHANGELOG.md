@@ -1,5 +1,9 @@
 # Historial de versiones
 
+## 1.19.1 (build 27) - 2026-12-26
+- Crash al elegir ALG: la lista traía el mismo contrato dos veces y LazyColumn(key = contrato) no admite claves repetidas.
+  contratosFiltrados() hace distinctBy(contrato); el servidor (?a=contratos) también saca repetidos.
+
 ## 1.19.0 (build 26) - 2026-12-25
 - Lista: el menú de tres puntos pasa a un ModalNavigationDrawer (botón hamburguesa a la izquierda o deslizando), con secciones
   Fotos / Celular / Solo para vos y un ícono por opción (vectores nuevos: ic_menu, ic_devolucion, ic_wifi, ic_salir, ic_pruebas).

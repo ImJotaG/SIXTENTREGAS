@@ -345,13 +345,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Sin carpeta en Drive (o con fotos subiéndose desde este celular); los demás solo si se pide verlos */
     fun contratosFiltrados(): List<Contrato> {
         val q = filtro.uppercase().filter { it.isLetterOrDigit() }
-        val base = if (q.isEmpty()) contratos else contratos.filter { it.mat.contains(q) || it.contrato.contains(q) }
+        // sin repetidos: un contrato repetido hacía cerrar la app (la lista no admite dos filas con el mismo contrato)
+        val todos = contratos.distinctBy { it.contrato }
+        val base = if (q.isEmpty()) todos else todos.filter { it.mat.contains(q) || it.contrato.contains(q) }
         // buscando una matrícula se muestra igual aunque ya tenga fotos
         if (verSubidos || q.isNotEmpty()) return base
         return base.filter { it.contrato !in conCarpeta || (avance[it.contrato]?.pendientes ?: 0) > 0 }
     }
 
-    fun cantidadSubidos(): Int = contratos.count { it.contrato in conCarpeta && (avance[it.contrato]?.pendientes ?: 0) == 0 }
+    fun cantidadSubidos(): Int = contratos.distinctBy { it.contrato }.count { it.contrato in conCarpeta && (avance[it.contrato]?.pendientes ?: 0) == 0 }
 
     fun abrirManual() { detenerAuto(); screen = Screen.Manual }
 
