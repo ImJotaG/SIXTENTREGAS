@@ -48,12 +48,18 @@ object Subidas {
     const val MARCA_TALLER = "_TALLER_"
     const val MARCA_DEVOL = "_DEVOL_"     // devolución: fotos de cómo volvió el auto
     const val MARCA_DEFIN = "_DEFIN_"     // devolución definitiva: además se manda el mail a la empresa
-    private val PREFIJOS = mapOf(MARCA_TALLER to "Ingreso a service ", MARCA_DEVOL to "Devolución ", MARCA_DEFIN to "Devolución definitiva ")
+    const val MARCA_TSAL = "_TSAL_"       // traslado: fotos de salida (Sixt Fotos > TRASLADOS > TRASLADO ... > SALIDA)
+    const val MARCA_TLLE = "_TLLE_"       // traslado: fotos de llegada (... > LLEGADA)
+    private val PREFIJOS = mapOf(MARCA_TALLER to "Ingreso a service ", MARCA_DEVOL to "Devolución ", MARCA_DEFIN to "Devolución definitiva ",
+                                 MARCA_TSAL to "SALIDA", MARCA_TLLE to "LLEGADA")
+    /** Traslado: el "contrato" es T + número de CarFlow o M... (escrito a mano) */
+    fun esTraslado(contrato: String) = Regex("(T\\d{4,9}|M\\d{10,16})").matches(contrato)
     /** Fotos que no son de entrega (ingreso a taller o devolución): van a una subcarpeta y no cuentan como fotos de entrega */
     fun esTaller(nombre: String) = PREFIJOS.keys.any { nombre.contains(it) }
     fun marcaDe(nombre: String) = PREFIJOS.keys.firstOrNull { nombre.contains(it) }
     fun nombreSubcarpeta(fecha: Long = System.currentTimeMillis(), marca: String = MARCA_TALLER) =
-        (PREFIJOS[marca] ?: "Ingreso a service ") + SimpleDateFormat("dd-MM-yyyy", Locale.US).format(Date(fecha))
+        if (marca == MARCA_TSAL || marca == MARCA_TLLE) PREFIJOS[marca]!!
+        else (PREFIJOS[marca] ?: "Ingreso a service ") + SimpleDateFormat("dd-MM-yyyy", Locale.US).format(Date(fecha))
 
     /** Fotos sacadas antes de saber el contrato (CarFlow todavía buscando): esperan acá, no se suben */
     private fun dirEspera(ctx: Context) = File(ctx.filesDir, "espera").apply { mkdirs() }
@@ -170,7 +176,12 @@ object Subidas {
         if (!forzar) p.carpetaContrato(contrato)?.let { return it }
         val driveId = p.driveId ?: throw IOException("Falta configurar la carpeta de Drive")
         val raiz = p.folderId ?: throw IOException("Falta configurar la carpeta de Drive")
-        val id = drive.findOrCreate(driveId, raiz, contrato).id
+        val id = if (esTraslado(contrato)) {
+            // traslados: Sixt Fotos > TRASLADOS > "TRASLADO ABK4324 DARIO LONG 29-12-2026"
+            val nombre = p.carpetaTraslado(contrato) ?: "TRASLADO $contrato"
+            val tras = (if (!forzar) p.carpetaContrato("TRASLADOS") else null) ?: drive.findOrCreate(driveId, raiz, "TRASLADOS").id.also { p.guardarCarpetaContrato("TRASLADOS", it) }
+            drive.findOrCreate(driveId, tras, nombre).id
+        } else drive.findOrCreate(driveId, raiz, contrato).id
         p.guardarCarpetaContrato(contrato, id)
         return id
     }
@@ -261,9 +272,12 @@ class NotaWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         if (Subidas.quedan(applicationContext, c)) return if (runAttemptCount < 80) Result.retry() else Result.success()
         val api = ServerApi { force -> Tokens.get(applicationContext, force) ?: throw SinPermiso() }
         return try {
+            val tras = Subidas.esTraslado(c)
+            val p = Prefs(applicationContext)
             api.nota(
                 c, d.getString("mat") ?: "", d.getString("aux") ?: "",
-                d.getInt("cantidad", 0), d.getString("ofi") ?: "", d.getString("sacadas") ?: "", d.getString("tipo") ?: ""
+                d.getInt("cantidad", 0), d.getString("ofi") ?: "", d.getString("sacadas") ?: "", d.getString("tipo") ?: "",
+                carpeta = if (tras) p.carpetaTraslado(c).orEmpty() else "", drive = if (tras) p.carpetaContrato(c).orEmpty() else ""
             )
             Subidas.notaMandada(applicationContext, c)
             Result.success()

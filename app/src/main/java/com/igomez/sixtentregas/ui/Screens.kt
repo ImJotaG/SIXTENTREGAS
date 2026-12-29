@@ -315,6 +315,8 @@ fun ListaScreen(vm: AppViewModel) {
                     HorizontalDivider(Modifier.padding(vertical = 14.dp), color = Linea)
 
                     MenuTitulo("Fotos")
+                    MenuItem(painterResource(R.drawable.ic_traslado), "Traslados" + vm.trasladosFaltan().size.let { if (it > 0) " ($it sin fotos)" else "" },
+                        if (vm.trasladosFaltan().isNotEmpty()) Rojo else Tinta) { ir(vm::abrirTraslados) }
                     MenuItem(rememberVectorPainter(Icons.Default.Search), "Buscar por número de contrato") { ir(vm::abrirManual) }
                     MenuItem(painterResource(R.drawable.ic_devolucion), "Devolución") { ir(vm::abrirDevolucion) }
                     // en prueba: solo en el celular de ignacio.gomez hasta probarlo con la planilla y el mail de verdad
@@ -403,6 +405,10 @@ fun ListaScreen(vm: AppViewModel) {
             )
             if (vm.fallidas > 0) TextButton(onClick = vm::reintentarFallidas) { Text("Reintentar") }
         }
+
+        // traslados: fotos de salida y de llegada (obligatorias)
+        BannerTraslados(vm)
+        if (vm.avisoTraslados) AvisoTrasladosDialog(vm)
 
         // encargados de oficina: lo que quedó sin fotos en su oficina
         vm.encargado?.let { ofis ->

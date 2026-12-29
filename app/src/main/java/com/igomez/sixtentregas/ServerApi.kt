@@ -16,7 +16,17 @@ import java.util.concurrent.TimeUnit
 
 data class Oficina(val sigla: String, val nombre: String)
 /** taller: nombre de la subcarpeta si son fotos de "Ingreso a taller" (vacío = fotos de entrega) */
-data class Contrato(val contrato: String, val mat: String, val modelo: String, val cliente: String, val hora: String, val ofi: String = "", val taller: String = "")
+data class Contrato(val contrato: String, val mat: String, val modelo: String, val cliente: String, val hora: String, val ofi: String = "", val taller: String = "",
+                    val traslado: String = "")   // traslado: "S" fotos de salida, "L" fotos de llegada (contrato = T123456 o M... si se escribió a mano)
+
+/** Traslado entre oficinas (Cambio de Locación). estado: transito | cerrado | manual */
+data class Traslado(val id: String, val mat: String, val modelo: String, val sale: String, val entra: String, val saleNombre: String, val entraNombre: String,
+                    val lleva: String, val salida: String, val entrada: String, val estado: String, val carpeta: String,
+                    val fotosSalida: Int, val fotosLlegada: Int, val reclamarSalida: Boolean, val reclamarLlegada: Boolean, val lado: String = "") {
+    /** "29/12 17:26" */
+    fun hora(f: String) = if (f.length >= 16) "${f.substring(8, 10)}/${f.substring(5, 7)} ${f.substring(11, 16)}" else f
+}
+data class Traslados(val salen: List<Traslado>, val llegan: List<Traslado>, val oficinas: List<Oficina>)
 data class Auxiliar(val id: String, val nombre: String, val codigo: String, val hash: String)
 
 class ServerError(message: String) : Exception(message)
@@ -31,7 +41,8 @@ data class Empresas(val lista: List<Empresa>, val sugeridas: List<String>, val s
 
 /** Para las notificaciones: contratos que salieron sin fotos y mensajes del panel */
 data class Mensaje(val id: String, val texto: String, val por: String)
-data class AvisosServidor(val faltan: List<Contrato>, val mensajes: List<Mensaje>, val repetirMin: Int, val desde: String, val hasta: String)
+data class AvisosServidor(val faltan: List<Contrato>, val mensajes: List<Mensaje>, val repetirMin: Int, val desde: String, val hasta: String,
+                          val traslados: List<Traslado> = emptyList())
 
 /** Servidor de SIXTAPPS: lee los contratos de CarFlow (la app nunca entra a CarFlow). */
 class ServerApi(private val token: suspend (force: Boolean) -> String) {
@@ -67,9 +78,33 @@ class ServerApi(private val token: suspend (force: Boolean) -> String) {
     }
 
     /** Ya subieron las fotos de un contrato: queda en el historial y el servidor pone la nota en CarFlow */
-    suspend fun nota(contrato: String, mat: String, aux: String, cantidad: Int, ofi: String, sacadas: String, tipo: String = "") {
-        post("nota", "contrato" to contrato, "mat" to mat, "aux" to aux, "cantidad" to cantidad.toString(), "ofi" to ofi, "sacadas" to sacadas, "tipo" to tipo)
+    suspend fun nota(contrato: String, mat: String, aux: String, cantidad: Int, ofi: String, sacadas: String, tipo: String = "",
+                     carpeta: String = "", drive: String = "") {
+        post("nota", "contrato" to contrato, "mat" to mat, "aux" to aux, "cantidad" to cantidad.toString(), "ofi" to ofi, "sacadas" to sacadas, "tipo" to tipo,
+            "carpeta" to carpeta, "drive" to drive)
     }
+
+    /** Traslados que salen de la oficina del celular y los que llegan */
+    suspend fun traslados(ofi: String): Traslados {
+        val j = get("traslados", "ofi" to ofi)
+        val o = j.optJSONArray("oficinas")
+        return Traslados(lista(j.optJSONArray("salen")), lista(j.optJSONArray("llegan")),
+            (0 until (o?.length() ?: 0)).map { i -> o!!.getJSONObject(i).let { Oficina(it.getString("sigla"), it.optString("nombre")) } })
+    }
+
+    /** Traslado que todavía no está en CarFlow: lo escribe el auxiliar */
+    suspend fun trasladoManual(mat: String, ofi: String, entra: String, aux: String): Traslado {
+        val j = post("traslado_manual", "mat" to mat, "ofi" to ofi, "entra" to entra, "aux" to aux)
+        return traslado(j.optJSONObject("traslado") ?: throw ServerError(j.optString("error").ifBlank { "No se pudo crear el traslado" }))
+    }
+
+    private fun lista(a: org.json.JSONArray?): List<Traslado> = (0 until (a?.length() ?: 0)).map { traslado(a!!.getJSONObject(it)) }
+
+    private fun traslado(t: JSONObject) = Traslado(
+        t.getString("id"), t.optString("mat"), t.optString("modelo"), t.optString("sale"), t.optString("entra"),
+        t.optString("sale_nombre"), t.optString("entra_nombre"), t.optString("lleva").ifBlank { t.optString("usuario") },
+        t.optString("salida"), t.optString("entrada"), t.optString("estado"), t.optString("carpeta"),
+        t.optInt("fotos_salida"), t.optInt("fotos_llegada"), t.optBoolean("reclamar_salida"), t.optBoolean("reclamar_llegada"), t.optString("lado"))
 
     /** Ingreso a taller: contratos abiertos de esa matrícula (el más nuevo primero) */
     suspend fun buscarMatricula(mat: String, tipo: String = "taller"): List<Contrato> {
@@ -86,7 +121,7 @@ class ServerApi(private val token: suspend (force: Boolean) -> String) {
         return AvisosServidor(
             (0 until (f?.length() ?: 0)).map { i -> f!!.getJSONObject(i).let { Contrato(it.getString("contrato"), it.optString("mat"), it.optString("modelo"), "", it.optString("hora"), it.optString("ofi")) } },
             (0 until (m?.length() ?: 0)).map { i -> m!!.getJSONObject(i).let { Mensaje(it.getString("id"), it.optString("texto"), it.optString("por")) } },
-            j.optInt("repetir", 120), j.optString("desde", "07:00"), j.optString("hasta", "22:00"))
+            j.optInt("repetir", 120), j.optString("desde", "07:00"), j.optString("hasta", "22:00"), lista(j.optJSONArray("traslados")))
     }
 
     /** Teléfono del cliente del contrato (como está en CarFlow, puede venir vacío) */

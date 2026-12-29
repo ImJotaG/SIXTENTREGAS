@@ -79,6 +79,8 @@ object Avisos {
 
     fun idDe(contrato: String) = 4000 + (contrato.filter { it.isDigit() }.takeLast(7).toIntOrNull() ?: contrato.hashCode() and 0xFFFF)
 
+    private fun etiqueta(c: String) = if (Subidas.esTraslado(c)) "Traslado" else "Contrato $c"
+
     /** Arma la notificación del contrato según cuántas subieron */
     fun armar(ctx: Context, contrato: String): android.app.Notification {
         canal(ctx)
@@ -93,7 +95,7 @@ object Avisos {
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
         return if (e.terminado) {
             b.setSmallIcon(android.R.drawable.stat_sys_upload_done)
-                .setContentTitle(if (e.fallidas == 0) "Fotos subidas · Contrato $contrato" else "Contrato $contrato: faltan fotos")
+                .setContentTitle(if (e.fallidas == 0) "Fotos subidas · ${etiqueta(contrato)}" else "${etiqueta(contrato)}: faltan fotos")
                 .setContentText(if (e.fallidas == 0) "${e.mat} · ${e.subidas} de ${e.total} (100%)".trimStart(' ', '·')
                                 else "${e.mat} · subieron ${e.subidas} de ${e.total}. Abrí la app y tocá Reintentar.".trimStart(' ', '·'))
                 .setOngoing(false).setAutoCancel(true)
@@ -101,7 +103,7 @@ object Avisos {
                 .build()
         } else {
             b.setSmallIcon(android.R.drawable.stat_sys_upload)
-                .setContentTitle("Subiendo fotos · Contrato $contrato$auto")
+                .setContentTitle("Subiendo fotos · ${etiqueta(contrato)}$auto")
                 .setContentText("${e.subidas} de ${e.total} (${e.pct}%)")
                 .setProgress(e.total, e.subidas, false)
                 .setOngoing(true)
@@ -190,6 +192,7 @@ class RecordatorioWorker(ctx: Context, params: androidx.work.WorkerParameters) :
         val r = runCatching { api.avisos(ofi) }.getOrElse { return androidx.work.ListenableWorker.Result.success() }
         Recordatorios.mensajes(ctx, r.mensajes)
         Recordatorios.sinFotos(ctx, r, prefs.conCarpeta?.split(",")?.toSet() ?: emptySet())
+        Recordatorios.traslados(ctx, r.traslados, prefs.trasladosHechos?.split(",")?.toSet() ?: emptySet())
         return androidx.work.ListenableWorker.Result.success()
     }
 
@@ -240,6 +243,36 @@ object Recordatorios {
             vistos += m.id
         }
         sp(ctx).edit().putString("vistos", vistos.takeLast(60).joinToString(",")).apply()
+    }
+
+    private const val CANAL_TRAS = "traslados"
+    private const val ID_TRAS = 3991
+
+    /**
+     * Traslados sin fotos (salida o llegada): una notificación fija (no se puede deslizar) que vuelve a sonar
+     * cada vez que se revisa (cada 30 minutos) hasta que se suban. Se va sola cuando el servidor ya tiene las fotos.
+     */
+    fun traslados(ctx: Context, lista: List<Traslado>, hechos: Set<String>) {
+        val nm = NotificationManagerCompat.from(ctx)
+        val faltan = lista.filter { "${it.id}|${if (it.lado == "salida") "S" else "L"}" !in hechos && !Subidas.quedan(ctx, it.id) }
+        if (faltan.isEmpty()) { nm.cancel(ID_TRAS); return }
+        if (Build.VERSION.SDK_INT >= 26) {
+            val m = ctx.getSystemService(NotificationManager::class.java)
+            if (m.getNotificationChannel(CANAL_TRAS) == null)
+                m.createNotificationChannel(NotificationChannel(CANAL_TRAS, "Traslados sin fotos", NotificationManager.IMPORTANCE_HIGH))
+        }
+        val lineas = faltan.map { "${it.mat}: fotos de ${if (it.lado == "salida") "salida (va a ${it.entraNombre})" else "llegada (viene de ${it.saleNombre})"}" }
+        val titulo = if (faltan.size == 1) "Traslado ${faltan[0].mat} sin fotos" else "${faltan.size} traslados sin fotos"
+        val n = NotificationCompat.Builder(ctx, CANAL_TRAS)
+            .setSmallIcon(android.R.drawable.ic_menu_camera)
+            .setContentTitle(titulo)
+            .setContentText(lineas.first() + if (faltan.size > 1) " y ${faltan.size - 1} más" else "")
+            .setStyle(NotificationCompat.InboxStyle().also { st -> lineas.take(7).forEach { st.addLine(it) }; st.setSummaryText("Hay que subirlas sí o sí") })
+            .setContentIntent(abrir(ctx, 6))
+            .setOngoing(true).setAutoCancel(false)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        runCatching { nm.notify(ID_TRAS, n) }
     }
 
     /** Contratos sin fotos: uno por notificación (o un resumen si son muchos), repitiendo cada tanto */

@@ -125,6 +125,7 @@ fun CameraScreen(c: Contrato, sacadas: Int, avance: Avance?, onPhoto: (Uri) -> U
                     Text(if (c.mat.isNotEmpty()) c.mat else "Contrato ${c.contrato}", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
                     Text(
                         (if (c.taller.isNotEmpty()) listOf(if (c.taller.startsWith("Devolución definitiva")) "Devolución definitiva" else if (c.taller.startsWith("Devolución")) "Devolución" else "Ingreso a taller", if (c.contrato.isEmpty()) "buscando contrato…" else "Contrato ${c.contrato}", c.modelo)
+                         else if (c.traslado.isNotEmpty()) listOf(if (c.traslado == "S") "Fotos de SALIDA" else "Fotos de LLEGADA", c.cliente, c.modelo)
                          else listOf("Contrato ${c.contrato}", c.modelo)).filter { it.isNotBlank() }.joinToString("  ·  "),
                         color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp
                     )
@@ -180,7 +181,7 @@ fun CameraScreen(c: Contrato, sacadas: Int, avance: Avance?, onPhoto: (Uri) -> U
         onDismissRequest = { confirmarSalida = false },
         containerColor = Color.White,
         title = { Text("¿Terminaste?") },
-        text = { Text("Sacaste $sacadas foto${if (sacadas == 1) "" else "s"} ${if (c.contrato.isEmpty()) "de ${c.mat}" else "del contrato ${c.contrato}"}. Las que falten se siguen subiendo solas.") },
+        text = { Text("Sacaste $sacadas foto${if (sacadas == 1) "" else "s"} ${if (c.contrato.isEmpty() || c.traslado.isNotEmpty()) "de ${c.mat}" else "del contrato ${c.contrato}"}. Las que falten se siguen subiendo solas.") },
         confirmButton = { Button(onClick = { confirmarSalida = false; onTerminar() }) { Text("Sí, terminar") } },
         dismissButton = { TextButton(onClick = { confirmarSalida = false }) { Text("Seguir sacando") } }
     )

@@ -48,6 +48,7 @@ sealed interface Screen {
     data object Credits : Screen
     data object Pruebas : Screen             // modo pruebas: solo para ignacio.gomez
     data object Definitiva : Screen          // devolución definitiva: el mail a la empresa
+    data object Traslados : Screen           // traslados entre oficinas: fotos de salida y de llegada
 }
 
 class UserError(message: String) : Exception(message)
@@ -274,17 +275,100 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         screen = Screen.Lista
         filtro = ""
         refrescar()
+        cargarTraslados(forzar = true)
         fallidas = Subidas.cantidadFallidas(ctx)
         detenerAuto()
         autoRefresh = viewModelScope.launch {
             while (isActive) {
                 delay(60_000)
                 if (screen == Screen.Lista) refrescar(silencioso = true)
+                if (screen == Screen.Lista || screen == Screen.Traslados) cargarTraslados()
             }
         }
     }
 
     private fun detenerAuto() { autoRefresh?.cancel(); autoRefresh = null }
+
+    // =============== TRASLADOS ENTRE OFICINAS ===============
+    // Solo "Cambio de Locación". La oficina de donde sale saca fotos de SALIDA y la que lo recibe, de LLEGADA.
+    // Drive: Sixt Fotos > TRASLADOS > "TRASLADO ABK4324 DARIO LONG 29-12-2026" > SALIDA / LLEGADA. Las fotos son obligatorias:
+    // mientras falten, la app lo muestra arriba de la lista, vuelve a avisar cada 15 minutos y queda una notificación fija.
+    var traslados by mutableStateOf<Traslados?>(null); private set
+    var cargandoTraslados by mutableStateOf(false); private set
+    var errorTraslados by mutableStateOf<String?>(null); private set
+    var avisoTraslados by mutableStateOf(false)          // cartel "Hay traslados sin fotos"
+    var trasladoManual by mutableStateOf(false)          // diálogo "El traslado no aparece"
+    private var trasladosA = 0L
+    private var avisoTrasladosA = 0L
+    private val hechos: MutableSet<String> get() = prefs.trasladosHechos?.split(",")?.filter { it.isNotBlank() }?.toMutableSet() ?: mutableSetOf()
+
+    fun cargarTraslados(forzar: Boolean = false) {
+        val ofi = prefs.oficina ?: return
+        if (cargandoTraslados || (!forzar && System.currentTimeMillis() - trasladosA < 170_000)) return
+        cargandoTraslados = true
+        viewModelScope.launch {
+            try {
+                traslados = server.traslados(ofi); errorTraslados = null; trasladosA = System.currentTimeMillis()
+                // lo que el servidor ya tiene no hace falta recordarlo en el celular
+                val h = hechos.filter { k -> traslados!!.let { t -> (t.salen + t.llegan).any { "${it.id}|S" == k && it.fotosSalida == 0 || "${it.id}|L" == k && it.fotosLlegada == 0 } } }
+                prefs.trasladosHechos = h.joinToString(",")
+                Recordatorios.traslados(ctx, trasladosFaltan(), emptySet())
+                if (trasladosFaltan().isNotEmpty() && screen == Screen.Lista && System.currentTimeMillis() - avisoTrasladosA > 15 * 60_000L) {
+                    avisoTraslados = true; avisoTrasladosA = System.currentTimeMillis()
+                }
+            } catch (e: Exception) { errorTraslados = errorText(e) }
+            finally { cargandoTraslados = false }
+        }
+    }
+
+    fun fotosSalidaHechas(t: Traslado) = t.fotosSalida > 0 || "${t.id}|S" in hechos
+    fun fotosLlegadaHechas(t: Traslado) = t.fotosLlegada > 0 || "${t.id}|L" in hechos
+
+    /** Traslados de este celular a los que les faltan fotos que ya hay que sacar (con lado = salida | llegada) */
+    fun trasladosFaltan(): List<Traslado> {
+        val t = traslados ?: return emptyList()
+        val h = hechos
+        return t.salen.filter { it.reclamarSalida && "${it.id}|S" !in h }.map { it.copy(lado = "salida") } +
+               t.llegan.filter { it.reclamarLlegada && "${it.id}|L" !in h }.map { it.copy(lado = "llegada") }
+    }
+
+    fun abrirTraslados() { detenerAuto(); avisoTraslados = false; screen = Screen.Traslados; cargarTraslados(forzar = true)
+        autoRefresh = viewModelScope.launch { while (isActive) { delay(60_000); if (screen == Screen.Traslados) cargarTraslados() } } }
+
+    /** lado: "S" salida, "L" llegada */
+    fun fotosTraslado(t: Traslado, lado: String) {
+        prefs.guardarCarpetaTraslado(t.id, t.carpeta)
+        val ofi = if (lado == "S") t.sale else t.entra
+        abrirCamara(Contrato(t.id, t.mat, t.modelo, if (lado == "S") "Traslado a ${t.entraNombre}" else "Traslado desde ${t.saleNombre}",
+            "", ofi, traslado = lado))
+    }
+
+    /** El traslado no aparece (todavía no está en CarFlow): matrícula y a qué oficina va. Antes se pide quién es (va en el nombre de la carpeta). */
+    fun crearTrasladoManual(mat: String, entra: String, sale: String) {
+        if (!Regex("[A-Z]{3}\\d{4}").matches(mat)) { message = "La matrícula es 3 letras y 4 números"; return }
+        if (entra.isBlank() || entra == sale) { message = "Elegí a qué oficina va el auto"; return }
+        val vigente = auxActual != null && System.currentTimeMillis() - prefs.auxDesde < AUX_MINUTOS * 60_000L
+        if (!vigente && auxiliares.isNotEmpty()) { pedirAuxPara = Contrato("", mat, "", "Traslado nuevo", "", sale, traslado = "NUEVO|$entra|$sale"); return }
+        trasladoManual = false
+        load {
+            val t = server.trasladoManual(mat, sale, entra, prefs.auxId ?: "")
+            cargarTraslados(forzar = true)
+            fotosTraslado(t, "S")
+        }
+    }
+
+    private fun terminarTraslado(c: Contrato) {
+        val n = fotosSesion
+        if (n == 0) { message = "No sacaste fotos: las del traslado son obligatorias"; abrirTraslados(); return }
+        Subidas.encolarNota(ctx, c.contrato, c.mat, prefs.auxId ?: "", n, c.ofi.ifBlank { prefs.oficina?.substringBefore(',') ?: "" },
+            tipo = if (c.traslado == "S") "traslado_salida" else "traslado_llegada")
+        prefs.trasladosHechos = (hechos + "${c.contrato}|${c.traslado}").joinToString(",")
+        message = "$n foto${if (n == 1) "" else "s"} de ${if (c.traslado == "S") "salida" else "llegada"} de ${c.mat}: se suben solas"
+        prefs.auxDesde = System.currentTimeMillis()
+        if (pedirDeNuevo) { pedirDeNuevo = false; prefs.auxId = null; prefs.auxDesde = 0L; auxCambio++ }
+        Recordatorios.traslados(ctx, trasladosFaltan(), emptySet())
+        abrirTraslados()
+    }
 
     // =============== ENCARGADOS DE OFICINA ===============
     // Si la cuenta de este celular es encargada (se marca en el panel), ve cuántos contratos de su oficina quedaron sin fotos y quién los sacó.
@@ -744,6 +828,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.auxId = a.id
         val c = pedirAuxPara
         pedirAuxPara = null
+        if (c != null && c.traslado.startsWith("NUEVO|")) {   // traslado escrito a mano: ya se sabe quién es, se crea y se abre la cámara
+            prefs.auxDesde = System.currentTimeMillis()
+            val p = c.traslado.split("|")
+            crearTrasladoManual(c.mat, p.getOrElse(1) { "" }, p.getOrElse(2) { "" })
+            return true
+        }
         if (c != null) irACamara(c)
         return true
     }
@@ -800,13 +890,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (c.taller.isNotEmpty()) { fotoTaller(c, foto, n); return }
         viewModelScope.launch {
             try {
-                Subidas.agregar(ctx, foto, c.contrato, c.mat, numeroInicial + n, auxActual?.codigo ?: "")
+                Subidas.agregar(ctx, foto, c.contrato, c.mat, numeroInicial + n, auxActual?.codigo ?: "", marca = marcaTraslado(c))
             } catch (e: Exception) {
                 fotosSesion -= 1
                 message = "No se pudo guardar la foto. Sacala de nuevo."
             }
         }
     }
+
+    private fun marcaTraslado(c: Contrato): String? = when (c.traslado) { "S" -> Subidas.MARCA_TSAL; "L" -> Subidas.MARCA_TLLE; else -> null }
 
     /** Fotos elegidas de la galería: de a una (para no llenar la memoria), con el mismo nombre y cola que las de la cámara */
     var cargandoGaleria by mutableStateOf(0); private set
@@ -823,7 +915,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         val nro = contratoTaller()
                         if (nro != null) Subidas.agregar(ctx, u, nro, tallerMat, n, auxActual?.codigo ?: "", marca = marcaModo)
                         else { Subidas.agregarEspera(ctx, u, tallerMat, n); tallerEspera++ }
-                    } else Subidas.agregar(ctx, u, c.contrato, c.mat, numeroInicial + n, auxActual?.codigo ?: "")
+                    } else Subidas.agregar(ctx, u, c.contrato, c.mat, numeroInicial + n, auxActual?.codigo ?: "", marca = marcaTraslado(c))
                 } catch (e: Exception) { fotosSesion -= 1; mal++ }
                 cargandoGaleria -= 1
             }
@@ -877,6 +969,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun terminarFotos(c: Contrato) {
         if (c.taller.isNotEmpty()) { terminarTaller(c); return }
+        if (c.traslado == "S" || c.traslado == "L") { terminarTraslado(c); return }
         if (c.contrato == PRUEBA) {   // modo pruebas: sin aviso al servidor ni a CarFlow
             val n = fotosSesion
             if (n > 0) { message = "$n foto${if (n == 1) "" else "s"} de prueba: van a la carpeta PRUEBA de Drive"; ofrecerWhatsapp = c }
@@ -923,7 +1016,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // =============== NAVEGACIÓN ===============
 
     fun openCredits() { creditsBack = screen; detenerAuto(); screen = Screen.Credits }
-    fun closeCredits() { if (creditsBack == Screen.Lista) abrirLista() else screen = creditsBack }
+    fun closeCredits() { if (creditsBack == Screen.Lista) abrirLista() else if (creditsBack == Screen.Traslados) abrirTraslados() else screen = creditsBack }
 
     // =============== ÚTILES ===============
 

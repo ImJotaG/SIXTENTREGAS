@@ -1,5 +1,13 @@
 # Historial de versiones
 
+## 1.20.0 (build 28) - 2026-12-29
+- Traslados (solo Cambio de Locación): pantalla Screen.Traslados con "Salen de tu oficina" / "Llegan a tu oficina" (?a=traslados).
+  Fotos con marca _TSAL_ / _TLLE_ y "contrato" T<nro de traslado> o M<...> (escrito a mano, ?a=traslado_manual).
+  Drive: carpeta raíz > TRASLADOS > nombre que da el servidor ("TRASLADO ABK4324 DARIO LONG 29-12-2026") > SALIDA / LLEGADA.
+  La nota (tipo traslado_salida / traslado_llegada) manda también el nombre y el id de la carpeta; no toca CarFlow.
+- Obligatorias: banner rojo que late arriba de la lista, cartel cada 15 min en la lista y notificación fija (canal "Traslados sin fotos")
+  que el RecordatorioWorker actualiza cada 30 min con ?a=avisos (campo traslados).
+
 ## 1.19.1 (build 27) - 2026-12-26
 - Crash al elegir ALG: la lista traía el mismo contrato dos veces y LazyColumn(key = contrato) no admite claves repetidas.
   contratosFiltrados() hace distinctBy(contrato); el servidor (?a=contratos) también saca repetidos.

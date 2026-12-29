@@ -57,6 +57,22 @@ class Prefs(context: Context) {
 
     val configurado: Boolean get() = folderId != null && driveId != null && oficina != null
 
+    /** Traslados: nombre de la carpeta de Drive de cada uno ("TRASLADO ABK4324 DARIO LONG 29-12-2026"), lo da el servidor */
+    @Synchronized
+    fun carpetaTraslado(id: String): String? = runCatching { JSONObject(str("tras_nombres") ?: "{}").optString(id).ifEmpty { null } }.getOrNull()
+
+    @Synchronized
+    fun guardarCarpetaTraslado(id: String, nombre: String) {
+        val j = runCatching { JSONObject(str("tras_nombres") ?: "{}") }.getOrDefault(JSONObject())
+        j.put(id, nombre)
+        while (j.length() > 200) j.remove(j.keys().next())
+        put("tras_nombres", j.toString())
+    }
+
+    /** Traslados que ya se fotografiaron en este celular ("T123|S"): no se reclaman mientras el servidor se entera */
+    var trasladosHechos: String?
+        get() = str("tras_hechos"); set(v) = put("tras_hechos", v)
+
     /** Id de la carpeta de Drive de cada contrato (para no buscarla en cada foto) */
     @Synchronized
     fun carpetaContrato(contrato: String): String? =
