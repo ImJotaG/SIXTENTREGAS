@@ -22,7 +22,8 @@ data class Contrato(val contrato: String, val mat: String, val modelo: String, v
 /** Traslado entre oficinas (Cambio de Locación). estado: transito | cerrado | manual */
 data class Traslado(val id: String, val mat: String, val modelo: String, val sale: String, val entra: String, val saleNombre: String, val entraNombre: String,
                     val lleva: String, val salida: String, val entrada: String, val estado: String, val carpeta: String,
-                    val fotosSalida: Int, val fotosLlegada: Int, val reclamarSalida: Boolean, val reclamarLlegada: Boolean, val lado: String = "") {
+                    val fotosSalida: Int, val fotosLlegada: Int, val reclamarSalida: Boolean, val reclamarLlegada: Boolean, val lado: String = "",
+                    val abrio: String = "") {   // lleva: lo que escribieron en observaciones ("Lleva Rodrigo"); abrio: quién lo abrió en CarFlow
     /** "29/12 17:26" */
     fun hora(f: String) = if (f.length >= 16) "${f.substring(8, 10)}/${f.substring(5, 7)} ${f.substring(11, 16)}" else f
 }
@@ -102,9 +103,10 @@ class ServerApi(private val token: suspend (force: Boolean) -> String) {
 
     private fun traslado(t: JSONObject) = Traslado(
         t.getString("id"), t.optString("mat"), t.optString("modelo"), t.optString("sale"), t.optString("entra"),
-        t.optString("sale_nombre"), t.optString("entra_nombre"), t.optString("lleva").ifBlank { t.optString("usuario") },
+        t.optString("sale_nombre"), t.optString("entra_nombre"), t.optString("lleva"),
         t.optString("salida"), t.optString("entrada"), t.optString("estado"), t.optString("carpeta"),
-        t.optInt("fotos_salida"), t.optInt("fotos_llegada"), t.optBoolean("reclamar_salida"), t.optBoolean("reclamar_llegada"), t.optString("lado"))
+        t.optInt("fotos_salida"), t.optInt("fotos_llegada"), t.optBoolean("reclamar_salida"), t.optBoolean("reclamar_llegada"), t.optString("lado"),
+        t.optString("abrio").ifBlank { t.optString("usuario") })
 
     /** Ingreso a taller: contratos abiertos de esa matrícula (el más nuevo primero) */
     suspend fun buscarMatricula(mat: String, tipo: String = "taller"): List<Contrato> {

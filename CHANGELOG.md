@@ -1,5 +1,8 @@
 # Historial de versiones
 
+## 1.20.2 (build 30) - 2026-12-30
+- Traslados: 'lleva' ahora viene de las observaciones del traslado (_AFEOBS) y 'abrio' es _AFEFUNID (quién lo abrió). La carpeta de Drive usa quién lo lleva.
+
 ## 1.20.1 (build 29) - 2026-12-30
 - Crash al abrir: el estado de traslados se declaraba después del init del ViewModel y abrirLista() lo usaba antes de inicializarse (NPE).
 

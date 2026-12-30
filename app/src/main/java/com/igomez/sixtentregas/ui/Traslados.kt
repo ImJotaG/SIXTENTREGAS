@@ -129,7 +129,9 @@ private fun TarjetaTraslado(x: Traslado, salida: Boolean, hechas: Boolean, onFot
             "manual" -> "Escrito a mano (todavía no está en CarFlow)"
             else -> "En camino · salió ${x.hora(x.salida)}"
         }
-        Text((if (x.lleva.isNotBlank()) "Lo lleva ${x.lleva}  ·  " else "") + estado, fontSize = 13.sp, color = Gris)
+        Text(if (x.lleva.isNotBlank()) "Lo lleva ${x.lleva}" else "Todavía no dice quién lo lleva", fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold, color = if (x.lleva.isNotBlank()) Tinta else Gris)
+        Text((if (x.abrio.isNotBlank()) "Lo abrió ${x.abrio}  ·  " else "") + estado, fontSize = 13.sp, color = Gris)
         Spacer(Modifier.height(10.dp))
         if (hechas) {
             Text("Fotos de ${if (salida) "salida" else "llegada"} listas" + (if (salida && x.fotosSalida > 0) " (${x.fotosSalida})" else if (!salida && x.fotosLlegada > 0) " (${x.fotosLlegada})" else ""),

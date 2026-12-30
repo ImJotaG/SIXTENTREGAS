@@ -5,6 +5,9 @@ En cada versión nueva se agrega arriba una sección `## X.Y.Z` (igual que `appV
 con las mejoras en frases cortas y simples, una por línea con `- `. Sin detalles técnicos.
 Si alguien se salteó versiones, ve las mejoras de todas las que le faltan.
 
+## 1.20.2
+- Traslados: muestra quién lleva el auto (lo que escriben en observaciones en CarFlow, por ejemplo "Lleva Rodrigo") y aparte quién abrió el traslado.
+
 ## 1.20.1
 - Arreglo: la app se cerraba al abrirla.
 
