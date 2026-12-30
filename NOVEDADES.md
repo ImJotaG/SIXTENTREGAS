@@ -5,6 +5,9 @@ En cada versión nueva se agrega arriba una sección `## X.Y.Z` (igual que `appV
 con las mejoras en frases cortas y simples, una por línea con `- `. Sin detalles técnicos.
 Si alguien se salteó versiones, ve las mejoras de todas las que le faltan.
 
+## 1.20.1
+- Arreglo: la app se cerraba al abrirla.
+
 ## 1.20.0
 - Traslados (en el menú y arriba de la lista): los autos que salen de tu oficina y los que llegan.
 - Al salir un traslado, la oficina saca las fotos de salida; cuando llega, la otra oficina saca las de llegada. Son obligatorias: la app avisa hasta que se suban.

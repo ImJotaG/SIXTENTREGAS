@@ -1,5 +1,8 @@
 # Historial de versiones
 
+## 1.20.1 (build 29) - 2026-12-30
+- Crash al abrir: el estado de traslados se declaraba después del init del ViewModel y abrirLista() lo usaba antes de inicializarse (NPE).
+
 ## 1.20.0 (build 28) - 2026-12-29
 - Traslados (solo Cambio de Locación): pantalla Screen.Traslados con "Salen de tu oficina" / "Llegan a tu oficina" (?a=traslados).
   Fotos con marca _TSAL_ / _TLLE_ y "contrato" T<nro de traslado> o M<...> (escrito a mano, ?a=traslado_manual).

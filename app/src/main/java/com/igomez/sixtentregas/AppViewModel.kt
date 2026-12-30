@@ -97,6 +97,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var verSubidos by mutableStateOf(false)
     private var autoRefresh: Job? = null
 
+    // traslados (declarado antes del init: abrirLista() los usa al arrancar)
+    var traslados by mutableStateOf<Traslados?>(null); private set
+    var cargandoTraslados by mutableStateOf(false); private set
+    var errorTraslados by mutableStateOf<String?>(null); private set
+    var avisoTraslados by mutableStateOf(false)          // cartel "Hay traslados sin fotos"
+    var trasladoManual by mutableStateOf(false)          // diálogo "El traslado no aparece"
+    private var trasladosA = 0L
+    private var avisoTrasladosA = 0L
+
     // ---------- sin señal ----------
     var conectado by mutableStateOf(true); private set
     var listaVieja by mutableStateOf<String?>(null); private set   // hora de la lista guardada que se está mostrando sin señal
@@ -293,13 +302,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // Solo "Cambio de Locación". La oficina de donde sale saca fotos de SALIDA y la que lo recibe, de LLEGADA.
     // Drive: Sixt Fotos > TRASLADOS > "TRASLADO ABK4324 DARIO LONG 29-12-2026" > SALIDA / LLEGADA. Las fotos son obligatorias:
     // mientras falten, la app lo muestra arriba de la lista, vuelve a avisar cada 15 minutos y queda una notificación fija.
-    var traslados by mutableStateOf<Traslados?>(null); private set
-    var cargandoTraslados by mutableStateOf(false); private set
-    var errorTraslados by mutableStateOf<String?>(null); private set
-    var avisoTraslados by mutableStateOf(false)          // cartel "Hay traslados sin fotos"
-    var trasladoManual by mutableStateOf(false)          // diálogo "El traslado no aparece"
-    private var trasladosA = 0L
-    private var avisoTrasladosA = 0L
     private val hechos: MutableSet<String> get() = prefs.trasladosHechos?.split(",")?.filter { it.isNotBlank() }?.toMutableSet() ?: mutableSetOf()
 
     fun cargarTraslados(forzar: Boolean = false) {
